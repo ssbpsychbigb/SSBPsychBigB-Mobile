@@ -4,7 +4,7 @@
 
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
-import { BookOpen, ChevronRight, Target } from 'lucide-react-native';
+import { BookOpen, ChevronRight, Sparkles, Target } from 'lucide-react-native';
 
 import { useAppTabsActions } from '@/app/navigation/AppTabsContext';
 import { useRootNavigate } from '@/app/navigation/useRootNavigate';
@@ -121,7 +121,7 @@ export function AspirantHomeScreen() {
               });
               return;
             }
-            jumpTo('myCourse');
+            goRoot('Learn');
           }}
           style={({ pressed }) => [
             styles.missionCta,
@@ -135,6 +135,39 @@ export function AspirantHomeScreen() {
                 : 'Start learning'}
           </AppText>
           <ChevronRight color={theme.colors.primary} size={ms(18)} />
+        </Pressable>
+      </Animated.View>
+
+      <Animated.View
+        entering={FadeInUp.delay(120).duration(420)}
+        style={styles.section}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => jumpTo('mentor')}
+          style={({ pressed }) => [
+            styles.mentorCard,
+            {
+              backgroundColor: theme.colors.surface,
+              borderColor: theme.colors.border,
+              opacity: pressed ? 0.92 : 1,
+            },
+          ]}>
+          <View
+            style={[
+              styles.mentorIcon,
+              { backgroundColor: theme.colors.primaryMuted },
+            ]}>
+            <Sparkles color={theme.colors.primary} size={ms(20)} strokeWidth={2.2} />
+          </View>
+          <View style={styles.learningCopy}>
+            <AppText variant="label" weight="bold">
+              Ask AI Mentor
+            </AppText>
+            <AppText color="secondary" variant="caption">
+              OIR, WAT, PPDT, interview — clear answers in seconds.
+            </AppText>
+          </View>
+          <ChevronRight color={theme.colors.textMuted} size={ms(18)} />
         </Pressable>
       </Animated.View>
 
@@ -178,7 +211,7 @@ export function AspirantHomeScreen() {
             <Pressable
               accessibilityRole="button"
               hitSlop={ms(8)}
-              onPress={() => jumpTo('myCourse')}>
+              onPress={() => goRoot('Learn')}>
               <AppText color="brand" variant="label">
                 Browse
               </AppText>
@@ -276,6 +309,22 @@ const styles = StyleSheet.create({
   },
   section: {
     marginTop: vs(12),
+  },
+  mentorCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: ms(12),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: ms(16),
+    paddingHorizontal: s(14),
+    paddingVertical: vs(14),
+  },
+  mentorIcon: {
+    width: ms(44),
+    height: ms(44),
+    borderRadius: ms(14),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   learningEmpty: {
     flexDirection: 'row',

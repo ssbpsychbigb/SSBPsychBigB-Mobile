@@ -484,7 +484,7 @@ export function FeedScreen() {
           await dayBriefApi.create(accessToken, {
             ...shared,
             mediaType: 'text',
-            durationSec: 8,
+            durationSec: input.durationSec || 8,
           }),
         );
         return created;
@@ -493,13 +493,16 @@ export function FeedScreen() {
         const formData = new FormData();
         appendImagePart(formData, image);
         const uploaded = await dayBriefApi.uploadMedia(formData, accessToken);
+        const isVideo = uploaded.mediaType === 'video';
         created.push(
           await dayBriefApi.create(accessToken, {
             ...shared,
             mediaUrl: uploaded.url,
             mediaType: uploaded.mediaType,
             thumbnailUrl: uploaded.thumbnail,
-            durationSec: uploaded.mediaType === 'video' ? 12 : 6,
+            durationSec:
+              input.durationSec || (isVideo ? 12 : 6),
+            clipStartSec: isVideo ? input.clipStartSec || 0 : 0,
           }),
         );
       }
@@ -665,6 +668,7 @@ export function FeedScreen() {
         <View style={styles.pad}>
           <FeedHeader
             onOpenMessages={() => goRoot('Messages')}
+            onOpenNews={() => goRoot('News')}
             onOpenNotifications={() => goRoot('Notifications')}
             onOpenSearch={() => goRoot('Search')}
             unreadMessages={isAuthed ? chatUnreadQuery.data?.unreadCount ?? 0 : 0}
@@ -692,14 +696,9 @@ export function FeedScreen() {
               displayName={user?.fullName}
               isAuthed={isAuthed}
               onAction={(kind) => {
-                if (kind === 'ai' && isAuthed) {
-                  showToast.info('AI Mentor', 'Ask-AI compose wires in with the AI module.');
-                  return;
-                }
                 if (kind === 'video') {
                   requireMember('compose', () => {
                     requestReelCompose();
-                    jumpTo('reels');
                   });
                   return;
                 }
@@ -795,6 +794,11 @@ export function FeedScreen() {
                         return;
                       }
                       followMutation.mutate(authorId);
+                    })
+                  }
+                  onHashtagPress={(tag) =>
+                    goRoot('HashtagFeed', {
+                      tag: tag.replace(/^#/, '').trim().toLowerCase(),
                     })
                   }
                   onMenu={() =>
@@ -957,7 +961,7 @@ export function FeedScreen() {
         Icon={Trash2}
         confirmLabel="Delete"
         isLoading={deletePostMutation.isPending}
-        message="This removes the post from the feed. You can recover it from trash on web if needed."
+        message="This removes the post from the feed. You can restore it from You → Trash within 30 days."
         onCancel={() => setDeletePostId(null)}
         onConfirm={() => {
           if (deletePostId) {

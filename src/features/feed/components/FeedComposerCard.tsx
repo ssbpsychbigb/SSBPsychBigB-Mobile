@@ -4,7 +4,7 @@
 
 import type { ReactNode } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { Image as ImageIcon, Smile, Sparkles, Video } from 'lucide-react-native';
+import { Image as ImageIcon, Smile, Video } from 'lucide-react-native';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { getUserInitials } from '@/features/home/lib/user-initials';
@@ -16,7 +16,7 @@ import { AppText } from '@/shared/ui';
 export type FeedComposerCardProps = {
   isAuthed: boolean;
   displayName?: string | null;
-  onAction: (kind: 'compose' | 'photo' | 'video' | 'ai') => void;
+  onAction: (kind: 'compose' | 'photo' | 'video') => void;
 };
 
 /**
@@ -93,11 +93,6 @@ export function FeedComposerCard({
             icon={<ImageIcon color={theme.colors.primary} size={ms(16)} strokeWidth={2} />}
             label="Photo"
             onPress={() => onAction('photo')}
-          />
-          <ComposerChip
-            icon={<Sparkles color={theme.colors.primary} size={ms(16)} strokeWidth={2} />}
-            label="AI"
-            onPress={() => onAction('ai')}
           />
           <ComposerChip
             icon={<Video color={theme.colors.primary} size={ms(16)} strokeWidth={2} />}

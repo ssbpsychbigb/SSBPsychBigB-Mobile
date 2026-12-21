@@ -57,6 +57,9 @@ export type FeedPost = {
   hashtags?: string[];
   pinnedAt?: string | null;
   editedAt?: string | null;
+  status?: 'published' | 'draft' | 'deleted' | string;
+  deletedAt?: string | null;
+  recoveryDaysLeft?: number;
 };
 
 export type FeedComment = {
@@ -127,7 +130,8 @@ export type DayBriefStickerType =
   | 'link'
   | 'poll'
   | 'question'
-  | 'text';
+  | 'text'
+  | 'drawing';
 
 export type DayBriefSticker = {
   id: string;
@@ -155,9 +159,12 @@ export type DayBriefItem = {
   musicId?: string;
   music?: string;
   musicLabel?: string;
+  musicUrl?: string;
   stickers?: DayBriefSticker[];
   /** Segment length in seconds (from API; image default ~6, video ~12). */
   durationSec?: number;
+  /** Video playback seek start (seconds). */
+  clipStartSec?: number;
   createdAt?: string;
   expiresAt?: string;
   viewed?: boolean;

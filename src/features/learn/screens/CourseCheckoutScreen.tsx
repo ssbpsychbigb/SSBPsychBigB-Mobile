@@ -220,7 +220,7 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
               <Button
                 fullWidth
                 onPress={() =>
-                  navigation.navigate('App', { screen: 'myCourse' })
+                  navigation.navigate('Learn')
                 }
                 variant="secondary">
                 Go to My learning

@@ -43,11 +43,11 @@ export function notificationTarget(item: AppNotification): NotificationTarget {
       if (id === 'courses' && sub) {
         return { type: 'root', name: 'CourseDetail', params: { slug: sub } };
       }
-      return { type: 'tab', key: 'myCourse' };
+      return { type: 'root', name: 'Learn', params: undefined };
     case 'assessments':
       return id
         ? { type: 'root', name: 'AssessmentDetail', params: { slug: id } }
-        : { type: 'tab', key: 'myCourse' };
+        : { type: 'root', name: 'Learn', params: { hub: 'tests' } };
     case 'profile':
       return { type: 'tab', key: 'profile' };
     default:

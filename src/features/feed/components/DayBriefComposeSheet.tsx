@@ -23,6 +23,8 @@ import {
   Link2,
   MapPin,
   Music2,
+  Pencil,
+  Scissors,
   Sticker,
   Type,
   Users,
@@ -32,17 +34,24 @@ import {
 
 import type { PickedAsset } from '@/features/auth/types/register-form';
 import { ComposeHeader } from '@/features/feed/components/ComposeParts';
+import { StoryDrawCanvas } from '@/features/feed/components/StoryDrawCanvas';
 import {
   STORY_BG_COLORS,
   STORY_CAPTION_MAX,
   STORY_MUSIC_TRACKS,
   STORY_OVERLAY_MAX,
+  STORY_VIDEO_MAX_SEC,
   STORY_VISIBILITY_OPTIONS,
+  type StoryDrawStroke,
   type StoryStickerDraft,
   type StoryVisibility,
 } from '@/features/feed/lib/day-brief-constants';
 import { captureFeedPhoto, MediaPickError } from '@/features/feed/lib/pick-feed-image';
-import { MAX_STORY_ITEMS, pickStoryMediaList } from '@/features/feed/lib/pick-feed-video';
+import {
+  MAX_STORY_ITEMS,
+  pickStoryMediaList,
+  type PickedStoryAsset,
+} from '@/features/feed/lib/pick-feed-video';
 import { NewMessageSheet } from '@/features/message/components/NewMessageSheet';
 import type { ChatPerson } from '@/features/message/types/chat.types';
 import { resolveFontFamily } from '@/shared/constants/fonts';
@@ -63,6 +72,10 @@ export type DayBriefComposeInput = {
   musicId: string;
   musicLabel: string;
   stickers: StoryStickerDraft[];
+  /** Video trim: playback start (seconds). */
+  clipStartSec?: number;
+  /** Published segment length (seconds). */
+  durationSec?: number;
 };
 
 export type DayBriefComposeSheetProps = {
@@ -76,7 +89,7 @@ export type DayBriefComposeSheetProps = {
 type Step = 'pick' | 'edit' | 'preview';
 type PickerMode = 'audience' | 'hide' | 'mention' | null;
 type StickerKind = StoryStickerDraft['type'];
-type EditPanel = 'text' | 'music' | 'stickers' | 'audience';
+type EditPanel = 'text' | 'music' | 'draw' | 'trim' | 'stickers' | 'audience';
 
 let stickerSeq = 0;
 
@@ -112,7 +125,7 @@ export function DayBriefComposeSheet({
   const [mode, setMode] = useState<'media' | 'text'>('media');
   const [caption, setCaption] = useState('');
   const [overlayText, setOverlayText] = useState('');
-  const [images, setImages] = useState<PickedAsset[]>([]);
+  const [images, setImages] = useState<PickedStoryAsset[]>([]);
   const [visibility, setVisibility] = useState<StoryVisibility>('public');
   const [audience, setAudience] = useState<ChatPerson[]>([]);
   const [hidden, setHidden] = useState<ChatPerson[]>([]);
@@ -122,6 +135,8 @@ export function DayBriefComposeSheet({
   const [stickers, setStickers] = useState<StoryStickerDraft[]>([]);
   const [stickerDraft, setStickerDraft] = useState('');
   const [stickerKind, setStickerKind] = useState<StickerKind | null>(null);
+  const [drawStrokes, setDrawStrokes] = useState<StoryDrawStroke[]>([]);
+  const [clipStartSec, setClipStartSec] = useState(0);
 
   useEffect(() => {
     if (!visible) {
@@ -140,6 +155,8 @@ export function DayBriefComposeSheet({
       setStickers([]);
       setStickerDraft('');
       setStickerKind(null);
+      setDrawStrokes([]);
+      setClipStartSec(0);
       return;
     }
     if (seedCaption) {
@@ -151,7 +168,23 @@ export function DayBriefComposeSheet({
     caption.trim().length > 0 ||
     overlayText.trim().length > 0 ||
     images.length > 0 ||
-    stickers.length > 0;
+    stickers.length > 0 ||
+    drawStrokes.length > 0;
+
+  const primaryVideo = images.find((asset) =>
+    Boolean(asset.type?.startsWith('video/')),
+  );
+  const sourceDuration = Math.max(0, Number(primaryVideo?.durationSec) || 0);
+  const needsTrim = Boolean(primaryVideo && sourceDuration > STORY_VIDEO_MAX_SEC);
+  const maxClipStart = Math.max(0, sourceDuration - STORY_VIDEO_MAX_SEC);
+  const publishDuration = primaryVideo
+    ? Math.min(
+        STORY_VIDEO_MAX_SEC,
+        Math.max(3, sourceDuration > 0 ? sourceDuration - clipStartSec : 12),
+      )
+    : mode === 'text'
+      ? 8
+      : 6;
 
   const guard = useDiscardGuard(
     dirty && !busy,
@@ -319,6 +352,19 @@ export function DayBriefComposeSheet({
       setPickerMode('audience');
       return;
     }
+    const drawingStickers: StoryStickerDraft[] =
+      drawStrokes.length > 0
+        ? [
+            {
+              id: `draw-${Date.now()}`,
+              type: 'drawing',
+              label: 'Drawing',
+              value: JSON.stringify(drawStrokes),
+              x: 0.5,
+              y: 0.5,
+            },
+          ]
+        : [];
     onSubmit({
       caption: caption.trim().slice(0, STORY_CAPTION_MAX),
       images: mode === 'media' ? images : [],
@@ -330,7 +376,9 @@ export function DayBriefComposeSheet({
       overlayText: overlayText.trim().slice(0, STORY_OVERLAY_MAX),
       musicId: musicMeta.id,
       musicLabel: musicMeta.label,
-      stickers,
+      stickers: [...stickers.filter((row) => row.type !== 'drawing'), ...drawingStickers],
+      clipStartSec: primaryVideo ? clipStartSec : 0,
+      durationSec: publishDuration,
     });
   };
 
@@ -405,6 +453,14 @@ export function DayBriefComposeSheet({
             ))}
           </View>
         ) : null}
+
+        <StoryDrawCanvas
+          editable={panel === 'draw' && step === 'edit'}
+          height={height}
+          onChange={setDrawStrokes}
+          strokes={drawStrokes}
+          width={canvasWidth}
+        />
 
         {images.length > 1 ? (
           <View style={styles.segmentBadge}>
@@ -726,6 +782,15 @@ export function DayBriefComposeSheet({
                 <PanelTab Icon={Type} id="text" label="Text" />
                 <PanelTab Icon={Music2} id="music" label="Music" />
                 <PanelTab
+                  Icon={Pencil}
+                  badge={drawStrokes.length || undefined}
+                  id="draw"
+                  label="Draw"
+                />
+                {primaryVideo ? (
+                  <PanelTab Icon={Scissors} id="trim" label="Trim" />
+                ) : null}
+                <PanelTab
                   Icon={Sticker}
                   badge={stickers.length || undefined}
                   id="stickers"
@@ -778,10 +843,10 @@ export function DayBriefComposeSheet({
                 {panel === 'music' ? (
                   <View style={styles.panelBody}>
                     <AppText variant="caption" weight="semibold">
-                      Choose audio label
+                      Soundtrack
                     </AppText>
                     <AppText color="muted" variant="caption">
-                      Shown on your story. Streaming music comes later.
+                      Plays while people watch your story.
                     </AppText>
                     <View style={styles.chipWrap}>
                       {STORY_MUSIC_TRACKS.map((track) => {
@@ -822,6 +887,66 @@ export function DayBriefComposeSheet({
                     </View>
                     <AppText color="secondary" variant="caption">
                       Selected: {musicMeta.label}
+                      {musicMeta.previewUrl ? ' · audio ready' : ''}
+                    </AppText>
+                  </View>
+                ) : null}
+
+                {panel === 'draw' ? (
+                  <View style={styles.panelBody}>
+                    <AppText variant="caption" weight="semibold">
+                      Draw on your story
+                    </AppText>
+                    <AppText color="muted" variant="caption">
+                      Drag on the preview above. Pick a colour, then Clear to reset.
+                    </AppText>
+                  </View>
+                ) : null}
+
+                {panel === 'trim' && primaryVideo ? (
+                  <View style={styles.panelBody}>
+                    <AppText variant="caption" weight="semibold">
+                      Trim video
+                    </AppText>
+                    <AppText color="muted" variant="caption">
+                      Stories play up to {STORY_VIDEO_MAX_SEC}s. Choose where the
+                      clip starts
+                      {needsTrim
+                        ? ` (video is ${Math.round(sourceDuration)}s).`
+                        : '.'}
+                    </AppText>
+                    <View style={styles.chipWrap}>
+                      {[0, 5, 10, 15, 20, 30]
+                        .filter((sec) => sec <= maxClipStart || sec === 0)
+                        .map((sec) => {
+                          const active = clipStartSec === sec;
+                          return (
+                            <Pressable
+                              key={sec}
+                              onPress={() => setClipStartSec(sec)}
+                              style={[
+                                styles.chip,
+                                {
+                                  borderColor: active
+                                    ? theme.colors.primary
+                                    : theme.colors.border,
+                                  backgroundColor: active
+                                    ? theme.colors.primaryMuted
+                                    : theme.colors.background,
+                                },
+                              ]}>
+                              <AppText
+                                color={active ? 'brand' : 'primary'}
+                                variant="caption"
+                                weight="semibold">
+                                Start {sec}s
+                              </AppText>
+                            </Pressable>
+                          );
+                        })}
+                    </View>
+                    <AppText color="secondary" variant="caption">
+                      Plays {publishDuration}s from {clipStartSec}s
                     </AppText>
                   </View>
                 ) : null}

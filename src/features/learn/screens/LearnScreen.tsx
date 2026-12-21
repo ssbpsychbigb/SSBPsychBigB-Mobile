@@ -8,7 +8,7 @@ import { useRoute, type RouteProp } from '@react-navigation/native';
 import { Award, BookOpen, Compass, Heart, Search, SlidersHorizontal } from 'lucide-react-native';
 
 import { useRootNavigate } from '@/app/navigation/useRootNavigate';
-import type { AppTabParamList } from '@/app/navigation/types';
+import type { RootStackParamList } from '@/app/navigation/types';
 import { TestsHub } from '@/features/assessments/components/TestsHub';
 import { useAssessmentsQuery } from '@/features/assessments/hooks/useAssessmentQueries';
 import { GuestUnlockPanel } from '@/features/auth/components/GuestUnlockPanel';
@@ -37,12 +37,12 @@ import { AppText, SocialStackChrome, Spinner, usePullToRefresh } from '@/shared/
 import { showErrorToast } from '@/shared/ui/toast';
 
 /**
- * Center-tab destination. Create-course is never shown here.
+ * Learn hub (stack). Create-course is never shown here.
  */
 export function LearnScreen() {
   const theme = useTheme();
   const goRoot = useRootNavigate();
-  const route = useRoute<RouteProp<AppTabParamList, 'myCourse'>>();
+  const route = useRoute<RouteProp<RootStackParamList, 'Learn'>>();
   const accessToken = useAuthStore((state) => state.accessToken);
   const [mode, setMode] = useState<LearnHubMode>('explore');
   const [query, setQuery] = useState('');
@@ -160,7 +160,7 @@ export function LearnScreen() {
             </Pressable>
           </View>
         }
-        showBack={false}
+        showBack
         subtitle={
           mode === 'tests'
             ? 'Practice, mocks, and psych tests.'

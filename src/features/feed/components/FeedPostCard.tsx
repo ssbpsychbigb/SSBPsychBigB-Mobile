@@ -47,6 +47,8 @@ export type FeedPostCardProps = {
   onFollow: () => void;
   onMenu: () => void;
   onAuthorPress?: () => void;
+  /** Opens hashtag discovery when a #tag chip is tapped. */
+  onHashtagPress?: (tag: string) => void;
   /** Opens the single-post screen when the body is tapped. */
   onOpen?: () => void;
   /** Replaces the default image block (e.g. a video player or reel tile). */
@@ -67,6 +69,7 @@ export function FeedPostCard({
   onFollow,
   onMenu,
   onAuthorPress,
+  onHashtagPress,
   onOpen,
   mediaSlot,
 }: FeedPostCardProps) {
@@ -197,6 +200,28 @@ export function FeedPostCard({
       ) : (
         <View style={styles.bodySpacer} />
       )}
+
+      {onHashtagPress && post.tags?.some((tag) => tag.startsWith('#')) ? (
+        <View style={styles.tagRow}>
+          {post.tags
+            .filter((tag) => tag.startsWith('#'))
+            .slice(0, 6)
+            .map((tag) => (
+              <Pressable
+                accessibilityRole="link"
+                key={tag}
+                onPress={() => onHashtagPress(tag)}
+                style={[
+                  styles.tagChip,
+                  { borderColor: theme.colors.border, backgroundColor: theme.colors.surface },
+                ]}>
+                <AppText color="brand" variant="caption" weight="semibold">
+                  {tag}
+                </AppText>
+              </Pressable>
+            ))}
+        </View>
+      ) : null}
 
       {mediaSlot ? (
         mediaSlot
@@ -434,6 +459,19 @@ const styles = StyleSheet.create({
   },
   bodySpacer: {
     height: vs(12),
+  },
+  tagRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: s(6),
+    paddingHorizontal: s(14),
+    marginBottom: vs(8),
+  },
+  tagChip: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: ms(12),
+    paddingHorizontal: s(10),
+    paddingVertical: vs(4),
   },
   mediaWrap: {
     paddingHorizontal: s(10),

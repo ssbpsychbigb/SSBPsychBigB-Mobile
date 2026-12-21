@@ -268,7 +268,28 @@ Learning is tracked only in [`docs/LEARNING.md`](./docs/LEARNING.md) — do not 
 
 Assessments are tracked only in [`docs/ASSESSMENTS.md`](./docs/ASSESSMENTS.md) — do not invent a second test model, and do not fold them into the lesson player.
 
+## AI Mentor (mobile)
+
+Mentor owns the **center FAB** (always one tap). Tab: `mentor` · deep link `bigb://mentor`.
+
+- Also: Feed header sparkles, Feed **AI** chip, Workspace card, You → ⋯
+- Learn hub moved to stack `Learn` (You → My Course, continue-learning, deep links)
+- Same APIs as web: `GET /ai/status`, `POST /ai/mentor/chat`
+- Demo replies until `OPENAI_API_KEY` is set on the backend
+
+## News (mobile)
+
+Public news hub on stack `News` / `NewsArticle` (`bigb://news`, `bigb://news/:slug`):
+
+- Feed header newspaper icon, You → ⋯ → **News**
+- Same APIs as web: `/news`, breaking, top-stories, article, bookmark
+
+## Onboarding sync (mobile)
+
+Aspirant onboarding calls `POST /onboarding/complete` (or `/skip`) and updates `/auth/me` user.
+Routing prefers `user.onboarding.status` (`completed` / `skipped`); local MMKV remains a fallback.
+
 Still later on mobile (not Learning P0):
 
-- AI mentor
 - Profile **edit** (privacy, cover crop) — use web `/profile/edit` for now
+- Aspirant institute-code **server membership** (code still stored locally on step 2)

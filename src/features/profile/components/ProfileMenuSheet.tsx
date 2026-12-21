@@ -8,9 +8,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Award,
   Bookmark,
+  BookOpen,
   Briefcase,
   Heart,
   LogOut,
+  Newspaper,
+  Sparkles,
+  Trash2,
   UserRound,
   Users,
   type LucideIcon,
@@ -22,9 +26,13 @@ import { AppText } from '@/shared/ui';
 
 export type ProfileMenuKey =
   | 'saved'
+  | 'trash'
   | 'wishlist'
   | 'certificates'
   | 'network'
+  | 'learn'
+  | 'mentor'
+  | 'news'
   | 'account'
   | 'workspace'
   | 'freelancer'
@@ -61,7 +69,11 @@ export function ProfileMenuSheet({
   const insets = useSafeAreaInsets();
 
   const rows: MenuRow[] = [
+    { key: 'learn', label: 'My Course', Icon: BookOpen },
+    { key: 'mentor', label: 'AI Mentor', Icon: Sparkles },
+    { key: 'news', label: 'News', Icon: Newspaper },
     { key: 'saved', label: 'Saved', Icon: Bookmark },
+    { key: 'trash', label: 'Trash', Icon: Trash2 },
     { key: 'wishlist', label: 'Wishlist', Icon: Heart },
     { key: 'certificates', label: 'Certificates', Icon: Award },
     { key: 'network', label: 'Network', Icon: Users },

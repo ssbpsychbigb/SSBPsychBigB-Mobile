@@ -183,6 +183,39 @@ export const feedApi = {
   getReels(token?: string | null, cursor?: string | null) {
     return apiRequest<FeedPage>(withCursor('/feed/reels', cursor), { token });
   },
+
+  getHashtagFeed(tag: string, token?: string | null, cursor?: string | null) {
+    const encoded = encodeURIComponent(tag.replace(/^#/, '').trim());
+    return apiRequest<FeedPage & { tag?: string }>(
+      withCursor(`/hashtags/${encoded}`, cursor),
+      { token },
+    );
+  },
+
+  getTrendingHashtags(token?: string | null, days = 7, limit = 12) {
+    const search = new URLSearchParams({
+      days: String(days),
+      limit: String(limit),
+    });
+    return apiRequest<{ items: Array<{ tag: string; count: number }>; windowDays: number }>(
+      `/hashtags/trending?${search.toString()}`,
+      { token },
+    );
+  },
+
+  listTrash(token: string, cursor?: string | null) {
+    return apiRequest<FeedPage & { recoveryDays?: number }>(
+      withCursor('/posts/trash', cursor),
+      { token },
+    );
+  },
+
+  restorePost(postId: string, token: string) {
+    return apiRequest<FeedPost>(`/posts/${encodeURIComponent(postId)}/restore`, {
+      method: 'POST',
+      token,
+    });
+  },
 };
 
 export const dayBriefApi = {
@@ -205,6 +238,7 @@ export const dayBriefApi = {
       mediaUrl?: string;
       mediaType: 'image' | 'video' | 'text';
       durationSec?: number;
+      clipStartSec?: number;
       thumbnailUrl?: string;
       visibility?: 'public' | 'followers' | 'close_friends';
       audienceUserIds?: string[];

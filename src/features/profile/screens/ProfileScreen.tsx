@@ -8,6 +8,7 @@ import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
 import { MoreHorizontal, UserRound } from 'lucide-react-native';
 
+import { useAppTabsActions } from '@/app/navigation/AppTabsContext';
 import { useRootNavigate } from '@/app/navigation/useRootNavigate';
 import {
   getActiveInstituteProfile,
@@ -40,6 +41,7 @@ import { AppText, Button, Screen, ScreenHeader } from '@/shared/ui';
 export function ProfileScreen() {
   const theme = useTheme();
   const goRoot = useRootNavigate();
+  const { jumpTo } = useAppTabsActions();
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
   const openRegister = useOpenAuth('Register');
@@ -95,6 +97,10 @@ export function ProfileScreen() {
       goRoot('Bookmarks');
       return;
     }
+    if (key === 'trash') {
+      goRoot('Trash');
+      return;
+    }
     if (key === 'wishlist') {
       goRoot('CourseWishlist');
       return;
@@ -105,6 +111,18 @@ export function ProfileScreen() {
     }
     if (key === 'network') {
       goRoot('Network');
+      return;
+    }
+    if (key === 'learn') {
+      goRoot('Learn');
+      return;
+    }
+    if (key === 'mentor') {
+      jumpTo('mentor');
+      return;
+    }
+    if (key === 'news') {
+      goRoot('News');
       return;
     }
     if (key === 'account') {

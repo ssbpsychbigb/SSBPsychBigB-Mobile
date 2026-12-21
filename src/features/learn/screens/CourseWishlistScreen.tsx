@@ -47,7 +47,7 @@ export function CourseWishlistScreen({ navigation }: Props) {
           actionLabel="Explore courses"
           description="Open a course and tap the heart. No extra tab — just your saved list."
           icon={<Heart color={theme.colors.textMuted} size={ms(28)} />}
-          onAction={() => navigation.navigate('App', { screen: 'myCourse' })}
+          onAction={() => navigation.navigate('Learn')}
           title="Nothing saved"
         />
       ) : (

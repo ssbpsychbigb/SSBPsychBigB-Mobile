@@ -6,7 +6,10 @@ import type {
   AuthUser,
   EducatorProfileSummary,
 } from '@/features/auth/types/auth.types';
-import { isOnboardingComplete } from '@/features/auth/lib/onboarding-storage';
+import {
+  isOnboardingComplete,
+  isServerOnboardingDone,
+} from '@/features/auth/lib/onboarding-storage';
 
 const BLOCKED_STATUSES = new Set(['suspended', 'banned', 'deleted']);
 
@@ -186,6 +189,7 @@ export function canResubmitApplication(
 
 /**
  * Active aspirants need guided onboarding once after first login.
+ * Prefers server `onboarding.status`; falls back to local MMKV for older installs.
  */
 export function needsAspirantOnboarding(
   user: AuthUser | null | undefined,
@@ -194,7 +198,16 @@ export function needsAspirantOnboarding(
     return false;
   }
 
-  return !isOnboardingComplete(user.id);
+  if (isServerOnboardingDone(user)) {
+    return false;
+  }
+
+  // * Older clients finished only on-device — keep them in the app.
+  if (isOnboardingComplete(user.id)) {
+    return false;
+  }
+
+  return true;
 }
 
 /**

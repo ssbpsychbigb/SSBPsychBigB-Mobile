@@ -20,11 +20,37 @@ export const profilePostKeys = {
     [...profilePostKeys.all, username, session, kind] as const,
 };
 
+export type PrivacyLevel = 'public' | 'followers' | 'only_me';
+
+export type ProfilePrivacyInput = {
+  bio?: PrivacyLevel;
+  about?: PrivacyLevel;
+  defence?: PrivacyLevel;
+  journey?: PrivacyLevel;
+  achievements?: PrivacyLevel;
+};
+
 export type ProfileEditInput = {
   fullName?: string;
   username?: string;
   bio?: string;
   city?: string;
+  education?: string;
+  languages?: string[] | string;
+  hobbies?: string;
+  examGoal?: string;
+  preferredService?: string;
+  targetEntry?: string;
+  ssbBoard?: string;
+  preparationStage?: string;
+  attempts?: number;
+  recommendations?: number;
+  conferenceOuts?: number;
+  preferredBranch?: string;
+  medicalStatus?: string;
+  expectedJoining?: string;
+  attemptDate?: string | null;
+  privacy?: ProfilePrivacyInput;
   removePhoto?: boolean;
 };
 
@@ -41,6 +67,16 @@ export const profileApi = {
     const formData = new FormData();
     formData.append('photo', toMultipartFilePart(asset, 'photo') as unknown as Blob);
     return apiRequest<MemberProfile>('/profile/me/photo', {
+      method: 'POST',
+      token,
+      formData,
+    });
+  },
+
+  uploadBanner(asset: PickedAsset, token: string) {
+    const formData = new FormData();
+    formData.append('banner', toMultipartFilePart(asset, 'banner') as unknown as Blob);
+    return apiRequest<MemberProfile>('/profile/me/banner', {
       method: 'POST',
       token,
       formData,

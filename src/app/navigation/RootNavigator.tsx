@@ -28,7 +28,9 @@ import { shouldShowLaunchSplash } from '@/features/auth/lib/auth-entry';
 import { HomeScreen } from '@/features/home';
 import { BookmarkScreen } from '@/features/bookmark';
 import { PostDetailScreen } from '@/features/feed';
+import { HashtagFeedScreen } from '@/features/feed/screens/HashtagFeedScreen';
 import { SearchScreen } from '@/features/feed/screens/SearchScreen';
+import { TrashScreen } from '@/features/feed/screens/TrashScreen';
 import { MessageScreen, ChatThreadScreen } from '@/features/message';
 import { NetworkScreen } from '@/features/network';
 import { NotificationsScreen } from '@/features/notifications';
@@ -50,10 +52,12 @@ import {
   CourseCheckoutScreen,
   CourseDetailScreen,
   CourseWishlistScreen,
+  LearnScreen,
   LearningPathDetailScreen,
   LessonPlayerScreen,
   MyCertificatesScreen,
 } from '@/features/learn';
+import { NewsArticleScreen, NewsHubScreen } from '@/features/news';
 import { rootLinking } from '@/app/navigation/linking';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { useTheme } from '@/shared/theme';
@@ -215,6 +219,8 @@ export function RootNavigator() {
               <Stack.Screen component={AppLaunchSplash} name="Splash" />
               <Stack.Screen component={AppNavigator} name="App" />
               <Stack.Screen component={BookmarkScreen} name="Bookmarks" />
+              <Stack.Screen component={TrashScreen} name="Trash" />
+              <Stack.Screen component={HashtagFeedScreen} name="HashtagFeed" />
               <Stack.Screen component={NetworkScreen} name="Network" />
               <Stack.Screen component={MessageScreen} name="Messages" />
               <Stack.Screen component={ChatThreadScreen} name="ChatThread" />
@@ -289,6 +295,21 @@ export function RootNavigator() {
                     color: theme.colors.text,
                   },
                 }}
+              />
+              <Stack.Screen
+                component={LearnScreen}
+                name="Learn"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={NewsHubScreen}
+                name="News"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={NewsArticleScreen}
+                name="NewsArticle"
+                options={{ headerShown: false }}
               />
               <Stack.Screen
                 component={ModalAuthNavigator}

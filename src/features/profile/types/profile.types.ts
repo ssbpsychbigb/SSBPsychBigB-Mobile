@@ -57,6 +57,16 @@ export type ProfileAchievement = {
   verificationStatus: string;
 };
 
+export type PrivacyLevel = 'public' | 'followers' | 'only_me';
+
+export type ProfilePrivacy = {
+  bio: PrivacyLevel;
+  about: PrivacyLevel;
+  defence: PrivacyLevel;
+  journey: PrivacyLevel;
+  achievements: PrivacyLevel;
+};
+
 export type MemberProfile = {
   id: string;
   username: string;
@@ -85,6 +95,8 @@ export type MemberProfile = {
   preferredBranch?: string;
   medicalStatus?: string;
   expectedJoining?: string;
+  attemptDate?: string | null;
+  privacy?: ProfilePrivacy;
   stats?: ProfileStats;
   isOwner?: boolean;
   profileUrl?: string;

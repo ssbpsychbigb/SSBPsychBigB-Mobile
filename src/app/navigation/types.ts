@@ -19,11 +19,11 @@ export type AuthStackParamList = {
   };
 };
 
-/** Bottom tab keys. */
+/** Bottom tab keys — Mentor is the elevated center FAB. */
 export type AppTabRouteKey =
   | 'homepage'
   | 'reels'
-  | 'myCourse'
+  | 'mentor'
   | 'communities'
   | 'profile';
 
@@ -36,7 +36,7 @@ export type AppTabRoute = {
 export type AppTabParamList = {
   homepage: undefined;
   reels: undefined;
-  myCourse: { hub?: 'explore' | 'mine' | 'tests' } | undefined;
+  mentor: { initialPrompt?: string } | undefined;
   communities: undefined;
   profile: undefined;
 };
@@ -53,7 +53,13 @@ export type RootStackParamList = {
   Onboarding: undefined;
   App: NavigatorScreenParams<AppTabParamList> | undefined;
   Workspace: undefined;
+  /** Learn hub (moved off the center FAB so Mentor can own it). */
+  Learn: { hub?: 'explore' | 'mine' | 'tests' } | undefined;
+  News: undefined;
+  NewsArticle: { slug: string };
   Bookmarks: undefined;
+  Trash: undefined;
+  HashtagFeed: { tag: string };
   Network: undefined;
   Messages: undefined;
   ChatThread: {

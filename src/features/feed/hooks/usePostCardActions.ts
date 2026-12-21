@@ -7,7 +7,7 @@ import { Share } from 'react-native';
 
 import { feedApi } from '@/features/feed/api/feed.api';
 import { feedKeys } from '@/features/feed/hooks/useFeedQueries';
-import { bookmarkKeys, postKeys } from '@/features/feed/hooks/usePostQueries';
+import { bookmarkKeys, postKeys, trashKeys } from '@/features/feed/hooks/usePostQueries';
 import type { FeedPost } from '@/features/feed/types/feed.types';
 import { profilePostKeys } from '@/features/profile/api/profile.api';
 import { reelKeys } from '@/features/reels/hooks/useReelsQueries';
@@ -22,6 +22,7 @@ export function invalidatePostSurfaces(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: feedKeys.all });
   void queryClient.invalidateQueries({ queryKey: reelKeys.all });
   void queryClient.invalidateQueries({ queryKey: bookmarkKeys.all });
+  void queryClient.invalidateQueries({ queryKey: trashKeys.all });
   void queryClient.invalidateQueries({ queryKey: postKeys.all });
   void queryClient.invalidateQueries({ queryKey: profilePostKeys.all });
 }
@@ -37,7 +38,10 @@ function viewerState(post: FeedPost) {
 /**
  * `patch` updates the caller's own cache optimistically; other surfaces refetch on settle.
  */
-export function usePostCardActions(token: string | null, patch: PostPatcher) {
+export function usePostCardActions(
+  token: string | null,
+  patch: PostPatcher = () => undefined,
+) {
   const queryClient = useQueryClient();
   const refresh = () => invalidatePostSurfaces(queryClient);
 
