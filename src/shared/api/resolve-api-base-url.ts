@@ -4,7 +4,8 @@
 
 import { NativeModules, Platform } from 'react-native';
 
-const LOCAL_API_PORT = 5000;
+/** Local backend `.env` uses PORT=5001. Keep this in sync with that server. */
+const LOCAL_API_PORT = 5001;
 
 export type MetroHostInput = {
   scriptURL?: string;

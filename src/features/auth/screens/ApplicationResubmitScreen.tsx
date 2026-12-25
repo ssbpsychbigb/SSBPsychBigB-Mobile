@@ -13,8 +13,9 @@ import {
   AuthMobileInput,
   AuthTextInput,
 } from '@/features/auth/components/AuthFields';
+import { SubjectPicker } from '@/features/auth/components/SubjectPicker';
 import {
-  EXAM_GOAL_OPTIONS,
+  isExamGoalValue,
   type ExamGoalValue,
 } from '@/features/auth/constants/exam-goals';
 import { normalizeMobileNumber } from '@/features/auth/lib/format-mobile';
@@ -133,7 +134,7 @@ export function ApplicationResubmitScreen({
     officerPhoto: null,
     officerIdDocument: null,
     examGoals: (user?.examGoals || []).filter((code): code is ExamGoalValue =>
-      EXAM_GOAL_OPTIONS.some((option) => option.value === code),
+      isExamGoalValue(code),
     ),
     profilePhoto: null,
     idDocument: null,
@@ -388,34 +389,12 @@ export function ApplicationResubmitScreen({
       ) : null}
 
       {flaggedSet.has('examGoals') ? (
-        <AuthField label="Exam / prep goals">
-          <View style={styles.chips}>
-            {EXAM_GOAL_OPTIONS.map((option) => {
-              const selected = values.examGoals.includes(option.value);
-              return (
-                <Pressable
-                  key={option.value}
-                  onPress={() => toggleExam(option.value)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: selected
-                        ? theme.colors.primaryMuted
-                        : theme.colors.surface,
-                      borderColor: selected
-                        ? theme.colors.primary
-                        : theme.colors.border,
-                    },
-                  ]}>
-                  <AppText
-                    color={selected ? 'brand' : 'primary'}
-                    variant="caption">
-                    {option.label}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </View>
+        <AuthField label="Subjects you teach">
+          <SubjectPicker
+            multi
+            onToggle={toggleExam}
+            selected={values.examGoals}
+          />
           {errors.examGoals ? (
             <AppText color="danger" variant="caption">
               {errors.examGoals}

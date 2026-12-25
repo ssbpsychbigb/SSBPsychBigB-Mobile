@@ -8,7 +8,7 @@ import { Star } from 'lucide-react-native';
 import type { InboxThreadPreview } from '@/features/message/data/messages-preview';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarInitials } from '@/shared/ui';
 
 export type InboxThreadRowProps = {
   thread: InboxThreadPreview;
@@ -41,9 +41,7 @@ export function InboxThreadRow({
         pressed ? { backgroundColor: theme.colors.primaryMuted } : null,
       ]}>
       <View style={[styles.avatar, { backgroundColor: thread.color }]}>
-        <AppText color="inverse" style={styles.initials} weight="bold">
-          {thread.initials}
-        </AppText>
+        <AvatarInitials label={thread.initials} size={ms(54)} />
         {thread.online ? (
           <View
             style={[
@@ -145,10 +143,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     marginRight: s(12),
-  },
-  initials: {
-    fontSize: fontSize(15),
-    lineHeight: lineHeight(15, 1.1),
+    overflow: 'hidden',
   },
   online: {
     position: 'absolute',
@@ -181,7 +176,7 @@ const styles = StyleSheet.create({
     lineHeight: lineHeight(15, 1.25),
   },
   time: {
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
   bottomLine: {
     flexDirection: 'row',
@@ -200,7 +195,7 @@ const styles = StyleSheet.create({
   blockChipLabel: {
     fontSize: fontSize(10),
     lineHeight: lineHeight(10, 1.2),
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
   badge: {
     minWidth: ms(20),
@@ -211,7 +206,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: s(5),
   },
   badgeLabel: {
-    includeFontPadding: false,
+    includeFontPadding: true,
     fontSize: fontSize(10),
   },
   starBtn: {

@@ -23,6 +23,8 @@ import {
   Link2,
   MapPin,
   Music2,
+  Pencil,
+  Scissors,
   Sticker,
   Type,
   Users,
@@ -32,17 +34,34 @@ import {
 
 import type { PickedAsset } from '@/features/auth/types/register-form';
 import { ComposeHeader } from '@/features/feed/components/ComposeParts';
+import { StoryDrawCanvas } from '@/features/feed/components/StoryDrawCanvas';
+import { StoryOverlayLayer } from '@/features/feed/components/StoryOverlayLayer';
+import { StoryStickerLayer } from '@/features/feed/components/StoryStickerLayer';
 import {
   STORY_BG_COLORS,
   STORY_CAPTION_MAX,
   STORY_MUSIC_TRACKS,
   STORY_OVERLAY_MAX,
+  STORY_VIDEO_MAX_SEC,
   STORY_VISIBILITY_OPTIONS,
+  type StoryDrawStroke,
   type StoryStickerDraft,
   type StoryVisibility,
 } from '@/features/feed/lib/day-brief-constants';
+import {
+  DEFAULT_STORY_OVERLAY_STYLE,
+  STORY_OVERLAY_COLORS,
+  STORY_OVERLAY_FONTS,
+  STORY_OVERLAY_SIZES,
+  normalizeStoryOverlayStyle,
+  type StoryOverlayStyle,
+} from '@/features/feed/lib/story-overlay';
 import { captureFeedPhoto, MediaPickError } from '@/features/feed/lib/pick-feed-image';
-import { MAX_STORY_ITEMS, pickStoryMediaList } from '@/features/feed/lib/pick-feed-video';
+import {
+  MAX_STORY_ITEMS,
+  pickStoryMediaList,
+  type PickedStoryAsset,
+} from '@/features/feed/lib/pick-feed-video';
 import { NewMessageSheet } from '@/features/message/components/NewMessageSheet';
 import type { ChatPerson } from '@/features/message/types/chat.types';
 import { resolveFontFamily } from '@/shared/constants/fonts';
@@ -60,9 +79,14 @@ export type DayBriefComposeInput = {
   excludeUserIds: string[];
   backgroundColor: string;
   overlayText: string;
+  overlayStyle: StoryOverlayStyle;
   musicId: string;
   musicLabel: string;
   stickers: StoryStickerDraft[];
+  /** Video trim: playback start (seconds). */
+  clipStartSec?: number;
+  /** Published segment length (seconds). */
+  durationSec?: number;
 };
 
 export type DayBriefComposeSheetProps = {
@@ -76,7 +100,7 @@ export type DayBriefComposeSheetProps = {
 type Step = 'pick' | 'edit' | 'preview';
 type PickerMode = 'audience' | 'hide' | 'mention' | null;
 type StickerKind = StoryStickerDraft['type'];
-type EditPanel = 'text' | 'music' | 'stickers' | 'audience';
+type EditPanel = 'text' | 'music' | 'draw' | 'trim' | 'stickers' | 'audience';
 
 let stickerSeq = 0;
 
@@ -112,8 +136,11 @@ export function DayBriefComposeSheet({
   const [mode, setMode] = useState<'media' | 'text'>('media');
   const [caption, setCaption] = useState('');
   const [overlayText, setOverlayText] = useState('');
-  const [images, setImages] = useState<PickedAsset[]>([]);
-  const [visibility, setVisibility] = useState<StoryVisibility>('public');
+  const [overlayStyle, setOverlayStyle] = useState<StoryOverlayStyle>(
+    DEFAULT_STORY_OVERLAY_STYLE,
+  );
+  const [images, setImages] = useState<PickedStoryAsset[]>([]);
+  const [visibility, setVisibility] = useState<StoryVisibility>('followers');
   const [audience, setAudience] = useState<ChatPerson[]>([]);
   const [hidden, setHidden] = useState<ChatPerson[]>([]);
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
@@ -122,6 +149,8 @@ export function DayBriefComposeSheet({
   const [stickers, setStickers] = useState<StoryStickerDraft[]>([]);
   const [stickerDraft, setStickerDraft] = useState('');
   const [stickerKind, setStickerKind] = useState<StickerKind | null>(null);
+  const [drawStrokes, setDrawStrokes] = useState<StoryDrawStroke[]>([]);
+  const [clipStartSec, setClipStartSec] = useState(0);
 
   useEffect(() => {
     if (!visible) {
@@ -130,8 +159,9 @@ export function DayBriefComposeSheet({
       setMode('media');
       setCaption('');
       setOverlayText('');
+      setOverlayStyle(DEFAULT_STORY_OVERLAY_STYLE);
       setImages([]);
-      setVisibility('public');
+      setVisibility('followers');
       setAudience([]);
       setHidden([]);
       setPickerMode(null);
@@ -140,6 +170,8 @@ export function DayBriefComposeSheet({
       setStickers([]);
       setStickerDraft('');
       setStickerKind(null);
+      setDrawStrokes([]);
+      setClipStartSec(0);
       return;
     }
     if (seedCaption) {
@@ -151,7 +183,23 @@ export function DayBriefComposeSheet({
     caption.trim().length > 0 ||
     overlayText.trim().length > 0 ||
     images.length > 0 ||
-    stickers.length > 0;
+    stickers.length > 0 ||
+    drawStrokes.length > 0;
+
+  const primaryVideo = images.find((asset) =>
+    Boolean(asset.type?.startsWith('video/')),
+  );
+  const sourceDuration = Math.max(0, Number(primaryVideo?.durationSec) || 0);
+  const needsTrim = Boolean(primaryVideo && sourceDuration > STORY_VIDEO_MAX_SEC);
+  const maxClipStart = Math.max(0, sourceDuration - STORY_VIDEO_MAX_SEC);
+  const publishDuration = primaryVideo
+    ? Math.min(
+        STORY_VIDEO_MAX_SEC,
+        Math.max(3, sourceDuration > 0 ? sourceDuration - clipStartSec : 12),
+      )
+    : mode === 'text'
+      ? 8
+      : 6;
 
   const guard = useDiscardGuard(
     dirty && !busy,
@@ -176,7 +224,7 @@ export function DayBriefComposeSheet({
       : images.length > 0;
 
   const canvasWidth = Math.min(windowWidth - s(40), s(320));
-  const canvasHeight = Math.min(canvasWidth * (16 / 9), windowHeight * 0.38);
+  const canvasHeight = Math.min(canvasWidth * (16 / 9), windowHeight * 0.22);
 
   const fieldStyle = {
     color: theme.colors.text,
@@ -319,6 +367,19 @@ export function DayBriefComposeSheet({
       setPickerMode('audience');
       return;
     }
+    const drawingStickers: StoryStickerDraft[] =
+      drawStrokes.length > 0
+        ? [
+            {
+              id: `draw-${Date.now()}`,
+              type: 'drawing',
+              label: 'Drawing',
+              value: JSON.stringify(drawStrokes),
+              x: 0.5,
+              y: 0.5,
+            },
+          ]
+        : [];
     onSubmit({
       caption: caption.trim().slice(0, STORY_CAPTION_MAX),
       images: mode === 'media' ? images : [],
@@ -328,9 +389,12 @@ export function DayBriefComposeSheet({
       excludeUserIds: hidden.map((person) => person.id),
       backgroundColor: bgColor,
       overlayText: overlayText.trim().slice(0, STORY_OVERLAY_MAX),
+      overlayStyle: normalizeStoryOverlayStyle(overlayStyle),
       musicId: musicMeta.id,
       musicLabel: musicMeta.label,
-      stickers,
+      stickers: [...stickers.filter((row) => row.type !== 'drawing'), ...drawingStickers],
+      clipStartSec: primaryVideo ? clipStartSec : 0,
+      durationSec: publishDuration,
     });
   };
 
@@ -387,24 +451,56 @@ export function DayBriefComposeSheet({
         <View pointerEvents="none" style={styles.canvasScrim} />
 
         {showOverlay ? (
-          <AppText color="inverse" style={styles.canvasOverlay} weight="bold">
-            {overlayText.trim() || caption.trim()}
-          </AppText>
+          <StoryOverlayLayer
+            canvasHeight={height}
+            canvasWidth={canvasWidth}
+            editable={step === 'edit' && panel === 'text'}
+            onMove={
+              step === 'edit' && panel === 'text'
+                ? (next) =>
+                    setOverlayStyle((current) =>
+                      normalizeStoryOverlayStyle({ ...current, ...next }),
+                    )
+                : undefined
+            }
+            style={overlayStyle}
+            text={overlayText.trim() || caption.trim()}
+          />
         ) : null}
 
-        {stickers.length ? (
-          <View style={styles.stickerStack} pointerEvents="none">
-            {stickers.map((sticker) => (
-              <View key={sticker.id} style={styles.canvasSticker}>
-                <AppText color="inverse" variant="caption" weight="semibold">
-                  {sticker.type === 'poll'
-                    ? `📊 ${sticker.label}`
-                    : sticker.label || sticker.value}
-                </AppText>
-              </View>
-            ))}
-          </View>
-        ) : null}
+        {stickers.map((sticker) => (
+          <StoryStickerLayer
+            canvasHeight={height}
+            canvasWidth={canvasWidth}
+            editable={step === 'edit' && panel === 'stickers'}
+            key={sticker.id}
+            label={
+              sticker.type === 'poll'
+                ? `📊 ${sticker.label}`
+                : sticker.label || sticker.value
+            }
+            onMove={
+              step === 'edit' && panel === 'stickers'
+                ? (next) =>
+                    setStickers((current) =>
+                      current.map((row) =>
+                        row.id === sticker.id ? { ...row, ...next } : row,
+                      ),
+                    )
+                : undefined
+            }
+            x={sticker.x}
+            y={sticker.y}
+          />
+        ))}
+
+        <StoryDrawCanvas
+          editable={panel === 'draw' && step === 'edit'}
+          height={height}
+          onChange={setDrawStrokes}
+          strokes={drawStrokes}
+          width={canvasWidth}
+        />
 
         {images.length > 1 ? (
           <View style={styles.segmentBadge}>
@@ -726,6 +822,15 @@ export function DayBriefComposeSheet({
                 <PanelTab Icon={Type} id="text" label="Text" />
                 <PanelTab Icon={Music2} id="music" label="Music" />
                 <PanelTab
+                  Icon={Pencil}
+                  badge={drawStrokes.length || undefined}
+                  id="draw"
+                  label="Draw"
+                />
+                {primaryVideo ? (
+                  <PanelTab Icon={Scissors} id="trim" label="Trim" />
+                ) : null}
+                <PanelTab
                   Icon={Sticker}
                   badge={stickers.length || undefined}
                   id="stickers"
@@ -756,6 +861,208 @@ export function DayBriefComposeSheet({
                       style={[styles.input, fieldStyle]}
                       value={overlayText}
                     />
+                    <AppText color="muted" variant="caption">
+                      Drag the text on the photo to place it. Use the controls
+                      below for font, size, colour, and background.
+                    </AppText>
+                    <View style={styles.chipWrap}>
+                      {STORY_OVERLAY_FONTS.map((font) => {
+                        const active = overlayStyle.fontFamily === font.key;
+                        return (
+                          <Pressable
+                            key={font.key}
+                            onPress={() =>
+                              setOverlayStyle((current) => ({
+                                ...current,
+                                fontFamily: font.key,
+                              }))
+                            }
+                            style={[
+                              styles.chip,
+                              {
+                                borderColor: active
+                                  ? theme.colors.primary
+                                  : theme.colors.border,
+                                backgroundColor: active
+                                  ? theme.colors.primaryMuted
+                                  : theme.colors.background,
+                              },
+                            ]}>
+                            <AppText
+                              color={active ? 'brand' : 'primary'}
+                              variant="caption"
+                              weight="semibold">
+                              {font.label}
+                            </AppText>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <View style={styles.chipWrap}>
+                      {STORY_OVERLAY_SIZES.map((size) => {
+                        const active = overlayStyle.fontSize === size.size;
+                        return (
+                          <Pressable
+                            key={size.key}
+                            onPress={() =>
+                              setOverlayStyle((current) => ({
+                                ...current,
+                                fontSize: size.size,
+                              }))
+                            }
+                            style={[
+                              styles.chip,
+                              {
+                                borderColor: active
+                                  ? theme.colors.primary
+                                  : theme.colors.border,
+                                backgroundColor: active
+                                  ? theme.colors.primaryMuted
+                                  : theme.colors.background,
+                              },
+                            ]}>
+                            <AppText
+                              color={active ? 'brand' : 'primary'}
+                              variant="caption"
+                              weight="semibold">
+                              {size.label}
+                            </AppText>
+                          </Pressable>
+                        );
+                      })}
+                      {(['left', 'center', 'right'] as const).map((align) => {
+                        const active = overlayStyle.textAlign === align;
+                        return (
+                          <Pressable
+                            key={align}
+                            onPress={() =>
+                              setOverlayStyle((current) => ({
+                                ...current,
+                                textAlign: align,
+                              }))
+                            }
+                            style={[
+                              styles.chip,
+                              {
+                                borderColor: active
+                                  ? theme.colors.primary
+                                  : theme.colors.border,
+                                backgroundColor: active
+                                  ? theme.colors.primaryMuted
+                                  : theme.colors.background,
+                              },
+                            ]}>
+                            <AppText
+                              color={active ? 'brand' : 'primary'}
+                              variant="caption"
+                              weight="semibold">
+                              {align}
+                            </AppText>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <View style={styles.colorRow}>
+                      {STORY_OVERLAY_COLORS.map((color) => (
+                        <Pressable
+                          key={color}
+                          onPress={() =>
+                            setOverlayStyle((current) => ({ ...current, color }))
+                          }
+                          style={[
+                            styles.swatch,
+                            {
+                              backgroundColor: color,
+                              borderColor:
+                                overlayStyle.color === color
+                                  ? theme.colors.text
+                                  : 'transparent',
+                            },
+                          ]}
+                        />
+                      ))}
+                    </View>
+                    <View style={styles.chipWrap}>
+                      <Pressable
+                        onPress={() =>
+                          setOverlayStyle((current) => ({
+                            ...current,
+                            backgroundColor: current.backgroundColor
+                              ? ''
+                              : 'rgba(0,0,0,0.55)',
+                          }))
+                        }
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: overlayStyle.backgroundColor
+                              ? theme.colors.primary
+                              : theme.colors.border,
+                            backgroundColor: overlayStyle.backgroundColor
+                              ? theme.colors.primaryMuted
+                              : theme.colors.background,
+                          },
+                        ]}>
+                        <AppText
+                          color={overlayStyle.backgroundColor ? 'brand' : 'primary'}
+                          variant="caption"
+                          weight="semibold">
+                          Background
+                        </AppText>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          setOverlayStyle((current) => ({
+                            ...current,
+                            scale: current.scale >= 1.4 ? 1 : current.scale + 0.2,
+                          }))
+                        }
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: theme.colors.border,
+                            backgroundColor: theme.colors.background,
+                          },
+                        ]}>
+                        <AppText variant="caption" weight="semibold">
+                          Resize
+                        </AppText>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          setOverlayStyle((current) => ({
+                            ...current,
+                            rotation: current.rotation >= 15 ? 0 : current.rotation + 15,
+                          }))
+                        }
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: theme.colors.border,
+                            backgroundColor: theme.colors.background,
+                          },
+                        ]}>
+                        <AppText variant="caption" weight="semibold">
+                          Rotate
+                        </AppText>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          setOverlayText('');
+                          setOverlayStyle(DEFAULT_STORY_OVERLAY_STYLE);
+                        }}
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: theme.colors.border,
+                            backgroundColor: theme.colors.background,
+                          },
+                        ]}>
+                        <AppText variant="caption" weight="semibold">
+                          Delete text
+                        </AppText>
+                      </Pressable>
+                    </View>
                     <AppText variant="caption" weight="semibold">
                       Caption
                     </AppText>
@@ -778,10 +1085,10 @@ export function DayBriefComposeSheet({
                 {panel === 'music' ? (
                   <View style={styles.panelBody}>
                     <AppText variant="caption" weight="semibold">
-                      Choose audio label
+                      Soundtrack
                     </AppText>
                     <AppText color="muted" variant="caption">
-                      Shown on your story. Streaming music comes later.
+                      Plays while people watch your story.
                     </AppText>
                     <View style={styles.chipWrap}>
                       {STORY_MUSIC_TRACKS.map((track) => {
@@ -822,6 +1129,66 @@ export function DayBriefComposeSheet({
                     </View>
                     <AppText color="secondary" variant="caption">
                       Selected: {musicMeta.label}
+                      {musicMeta.previewUrl ? ' · audio ready' : ''}
+                    </AppText>
+                  </View>
+                ) : null}
+
+                {panel === 'draw' ? (
+                  <View style={styles.panelBody}>
+                    <AppText variant="caption" weight="semibold">
+                      Draw on your story
+                    </AppText>
+                    <AppText color="muted" variant="caption">
+                      Drag on the preview above. Pick a colour, then Clear to reset.
+                    </AppText>
+                  </View>
+                ) : null}
+
+                {panel === 'trim' && primaryVideo ? (
+                  <View style={styles.panelBody}>
+                    <AppText variant="caption" weight="semibold">
+                      Trim video
+                    </AppText>
+                    <AppText color="muted" variant="caption">
+                      Stories play up to {STORY_VIDEO_MAX_SEC}s. Choose where the
+                      clip starts
+                      {needsTrim
+                        ? ` (video is ${Math.round(sourceDuration)}s).`
+                        : '.'}
+                    </AppText>
+                    <View style={styles.chipWrap}>
+                      {[0, 5, 10, 15, 20, 30]
+                        .filter((sec) => sec <= maxClipStart || sec === 0)
+                        .map((sec) => {
+                          const active = clipStartSec === sec;
+                          return (
+                            <Pressable
+                              key={sec}
+                              onPress={() => setClipStartSec(sec)}
+                              style={[
+                                styles.chip,
+                                {
+                                  borderColor: active
+                                    ? theme.colors.primary
+                                    : theme.colors.border,
+                                  backgroundColor: active
+                                    ? theme.colors.primaryMuted
+                                    : theme.colors.background,
+                                },
+                              ]}>
+                              <AppText
+                                color={active ? 'brand' : 'primary'}
+                                variant="caption"
+                                weight="semibold">
+                                Start {sec}s
+                              </AppText>
+                            </Pressable>
+                          );
+                        })}
+                    </View>
+                    <AppText color="secondary" variant="caption">
+                      Plays {publishDuration}s from {clipStartSec}s
                     </AppText>
                   </View>
                 ) : null}
@@ -985,6 +1352,10 @@ export function DayBriefComposeSheet({
                     <AppText variant="caption" weight="semibold">
                       Who can see this
                     </AppText>
+                    <AppText color="muted" variant="caption">
+                      Followers is the default. Choose Everyone only if you want
+                      people who do not follow you to see this story.
+                    </AppText>
                     <View style={styles.chipWrap}>
                       {STORY_VISIBILITY_OPTIONS.map((option) => {
                         const active = option.key === visibility;
@@ -1071,7 +1442,10 @@ export function DayBriefComposeSheet({
                     borderColor: theme.colors.border,
                   },
                 ]}>
-                <Row label="Audience" value={visibilityMeta?.label || 'Everyone'} />
+                <Row
+                  label="Audience"
+                  value={`${visibilityMeta?.label || 'Followers'} · ${visibilityMeta?.hint || ''}`}
+                />
                 <Row label="Music" value={musicMeta.label} />
                 <Row
                   label="Stickers"

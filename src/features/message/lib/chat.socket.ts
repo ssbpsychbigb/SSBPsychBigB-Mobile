@@ -2,7 +2,7 @@
  * Chat Socket.IO client — JWT handshake, same origin as the REST API.
  */
 
-import { io } from 'socket.io-client';
+import { io, type Socket } from 'socket.io-client';
 
 import { API_BASE_URL } from '@/shared/api/client';
 import type { ThreadMessage } from '@/features/message/types/chat.types';
@@ -16,6 +16,13 @@ type SocketLike = {
   emit: (event: string, payload?: unknown) => void;
   disconnect: () => void;
   removeAllListeners: () => void;
+  timeout: (ms: number) => {
+    emit: (
+      event: string,
+      payload: unknown,
+      cb: (err: Error | null, res: unknown) => void,
+    ) => void;
+  };
 };
 
 export type ChatMessageNewPayload = {
@@ -36,6 +43,15 @@ export type ChatTypingPayload = {
   typing: boolean;
 };
 
+export type PresenceUpdatePayload = {
+  userId: string;
+  online: boolean;
+};
+
+export type PresenceSnapshotPayload = {
+  online: Record<string, boolean>;
+};
+
 type ChatSocketHandlers = {
   onInvalidate?: () => void;
   onMessageNew?: (payload: ChatMessageNewPayload) => void;
@@ -43,16 +59,44 @@ type ChatSocketHandlers = {
   onMessageUpdated?: (payload: ChatMessageNewPayload) => void;
   onMessageRead?: (payload: ChatMessageReadPayload) => void;
   onTypingUpdate?: (payload: ChatTypingPayload) => void;
+  onPresenceUpdate?: (payload: PresenceUpdatePayload) => void;
+  onPresenceSnapshot?: (payload: PresenceSnapshotPayload) => void;
 };
 
 let socket: SocketLike | null = null;
 let activeToken: string | null = null;
 
 /**
+ * Returns the current chat socket, if one is connected or connecting.
+ */
+export function getChatSocket(): SocketLike | null {
+  return socket;
+}
+
+/**
+ * Socket.IO request with an acknowledgement timeout.
+ */
+export function emitSocketAck<T>(event: string, payload: unknown): Promise<T> {
+  return new Promise((resolve, reject) => {
+    if (!socket) {
+      reject(new Error('Chat socket is not connected.'));
+      return;
+    }
+    socket.timeout(15000).emit(event, payload, (err, res) => {
+      if (err) {
+        reject(err);
+        return;
+      }
+      resolve(res as T);
+    });
+  });
+}
+
+/**
  * Ensures a single authenticated chat socket.
  */
 export function connectChatSocket(token: string): SocketLike | null {
-  if (socket && activeToken === token && socket.connected) {
+  if (socket && activeToken === token) {
     return socket;
   }
 
@@ -66,7 +110,7 @@ export function connectChatSocket(token: string): SocketLike | null {
     reconnection: true,
     reconnectionDelay: 1200,
     reconnectionAttempts: 20,
-  }) as SocketLike;
+  }) as Socket as SocketLike;
   return socket;
 }
 
@@ -111,12 +155,26 @@ export function bindChatSocketHandlers(handlers: ChatSocketHandlers): () => void
     const payload = (args[0] || {}) as ChatTypingPayload;
     handlers.onTypingUpdate?.(payload);
   };
+  const onPresenceUpdate = (...args: unknown[]) => {
+    const payload = (args[0] || {}) as PresenceUpdatePayload;
+    if (payload.userId) {
+      handlers.onPresenceUpdate?.(payload);
+    }
+  };
+  const onPresenceSnapshot = (...args: unknown[]) => {
+    const payload = (args[0] || {}) as PresenceSnapshotPayload;
+    handlers.onPresenceSnapshot?.({
+      online: payload.online || {},
+    });
+  };
 
   socket.on('message:new', onNew);
   socket.on('message:updated', onUpdated);
   socket.on('message:deleted', onDeleted);
   socket.on('message:read', onRead);
   socket.on('typing:update', onTyping);
+  socket.on('presence:update', onPresenceUpdate);
+  socket.on('presence:snapshot', onPresenceSnapshot);
   socket.on('conversation:updated', refresh);
   socket.on('unread:total', refresh);
 
@@ -126,9 +184,18 @@ export function bindChatSocketHandlers(handlers: ChatSocketHandlers): () => void
     socket?.off('message:deleted', onDeleted);
     socket?.off('message:read', onRead);
     socket?.off('typing:update', onTyping);
+    socket?.off('presence:update', onPresenceUpdate);
+    socket?.off('presence:snapshot', onPresenceSnapshot);
     socket?.off('conversation:updated', refresh);
     socket?.off('unread:total', refresh);
   };
+}
+
+/**
+ * Asks the chat socket which of these members are online.
+ */
+export function pingPresence(userIds: string[]): void {
+  socket?.emit('presence:ping', { userIds: userIds.slice(0, 50) });
 }
 
 export function joinConversationRoom(conversationId: string): void {

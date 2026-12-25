@@ -35,6 +35,56 @@ export type FeedViewerState = {
   liked: boolean;
   bookmarked: boolean;
   followingAuthor: boolean;
+  pollOptionId?: string | null;
+};
+
+export type PollDuration = '1d' | '3d' | '7d' | '30d' | 'never';
+
+export type AchievementKind =
+  | 'screening_in'
+  | 'screening_out'
+  | 'conference_out'
+  | 'recommended'
+  | 'medical'
+  | 'joining'
+  | 'other';
+
+export type FeedPollOption = {
+  id: string;
+  text: string;
+  votes: number;
+};
+
+export type FeedPoll = {
+  options: FeedPollOption[];
+  duration: PollDuration;
+  endsAt: string | null;
+  totalVotes?: number;
+};
+
+export type FeedQuestion = {
+  isAskMentor: boolean;
+  acceptedAnswerId: string | null;
+};
+
+export type FeedAchievement = {
+  kind: AchievementKind;
+  board: string;
+  date: string | null;
+  note: string | null;
+  verificationStatus?: 'none' | 'pending' | 'verified' | 'rejected';
+};
+
+export type FeedReshareFrom = {
+  unavailable?: boolean;
+  id?: string;
+  content?: string;
+  type?: FeedPostType;
+  media?: FeedMediaItem[];
+  poll?: FeedPoll | null;
+  achievement?: FeedAchievement | null;
+  createdAt?: string;
+  author?: FeedAuthor | null;
 };
 
 export type FeedPost = {
@@ -52,11 +102,23 @@ export type FeedPost = {
   };
   createdAt: string;
   author: FeedAuthor | null;
+  postedAs?: {
+    kind?: string;
+    fullName?: string;
+  } | null;
   viewerState?: FeedViewerState;
   categories?: string[];
   hashtags?: string[];
   pinnedAt?: string | null;
   editedAt?: string | null;
+  status?: 'published' | 'draft' | 'deleted' | string;
+  deletedAt?: string | null;
+  recoveryDaysLeft?: number;
+  poll?: FeedPoll | null;
+  question?: FeedQuestion | null;
+  achievement?: FeedAchievement | null;
+  reshareOfId?: string | null;
+  reshareFrom?: FeedReshareFrom | null;
 };
 
 export type FeedComment = {
@@ -110,10 +172,39 @@ export type CreatePostInput = {
     audioMuted?: boolean;
   }>;
   status?: 'draft' | 'published';
+  poll?: {
+    options: string[];
+    duration: PollDuration;
+  };
+  question?: {
+    isAskMentor: boolean;
+  };
+  isAskMentor?: boolean;
+  achievement?: {
+    kind: AchievementKind;
+    board: string;
+    date: string;
+    note?: string;
+  };
+  postedAsInstitute?: boolean;
+  postedAsInstituteId?: string;
 };
 
 export type UpdatePostInput = Partial<
-  Pick<CreatePostInput, 'content' | 'visibility' | 'media' | 'status'>
+  Pick<
+    CreatePostInput,
+    | 'content'
+    | 'visibility'
+    | 'media'
+    | 'status'
+    | 'type'
+    | 'poll'
+    | 'question'
+    | 'isAskMentor'
+    | 'achievement'
+    | 'postedAsInstitute'
+    | 'postedAsInstituteId'
+  >
 >;
 
 export type DayBriefVisibility = 'public' | 'followers' | 'close_friends';
@@ -127,7 +218,8 @@ export type DayBriefStickerType =
   | 'link'
   | 'poll'
   | 'question'
-  | 'text';
+  | 'text'
+  | 'drawing';
 
 export type DayBriefSticker = {
   id: string;
@@ -152,12 +244,16 @@ export type DayBriefItem = {
   mediaType?: DayBriefMediaType;
   backgroundColor?: string;
   overlayText?: string;
+  overlayStyle?: import('@/features/feed/lib/story-overlay').StoryOverlayStyle;
   musicId?: string;
   music?: string;
   musicLabel?: string;
+  musicUrl?: string;
   stickers?: DayBriefSticker[];
   /** Segment length in seconds (from API; image default ~6, video ~12). */
   durationSec?: number;
+  /** Video playback seek start (seconds). */
+  clipStartSec?: number;
   createdAt?: string;
   expiresAt?: string;
   viewed?: boolean;
@@ -186,8 +282,11 @@ export type DayBriefHighlight = {
     thumbnailUrl?: string;
     caption?: string;
     overlayText?: string;
+    overlayStyle?: import('@/features/feed/lib/story-overlay').StoryOverlayStyle;
     backgroundColor?: string;
     durationSec?: number;
+    stickers?: DayBriefSticker[];
+    musicLabel?: string;
   }>;
   createdAt?: string;
   updatedAt?: string;

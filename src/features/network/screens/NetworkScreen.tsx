@@ -375,15 +375,16 @@ const styles = StyleSheet.create({
     marginBottom: vs(16),
   },
   chip: {
-    height: ms(34),
+    minHeight: ms(34),
     paddingHorizontal: s(14),
+    paddingVertical: vs(6),
     borderRadius: ms(17),
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   chipLabel: {
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
   section: {
     marginBottom: vs(8),

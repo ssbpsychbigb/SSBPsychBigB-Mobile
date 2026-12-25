@@ -131,6 +131,7 @@ export const chatApi = {
     body: string;
     token: string;
     attachment?: MessageAttachment;
+    briefId?: string;
   }) {
     return apiRequest<ThreadMessage>(
       `/chat/conversations/${encodeURIComponent(params.conversationId)}/messages`,
@@ -139,6 +140,7 @@ export const chatApi = {
         token: params.token,
         body: {
           body: params.body,
+          briefId: params.briefId,
           attachment: params.attachment
             ? {
                 kind: params.attachment.kind,

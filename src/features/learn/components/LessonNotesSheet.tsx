@@ -8,7 +8,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -27,8 +26,9 @@ import {
 } from '@/features/learn/lib/format-course';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { ms, s, vs } from '@/shared/lib/responsive';
+import { useKeyboardOverlap } from '@/shared/lib/use-keyboard-overlap';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, ConfirmModal, Spinner } from '@/shared/ui';
+import { AppText, Button, ConfirmModal, KeyboardAwareScrollView, Spinner } from '@/shared/ui';
 import { showErrorToast } from '@/shared/ui/toast';
 
 export type LessonNotesSheetProps = {
@@ -55,6 +55,7 @@ export function LessonNotesSheet({
   const [draft, setDraft] = useState('');
   const [stamp, setStamp] = useState(true);
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
+  const keyboardOverlap = useKeyboardOverlap(visible);
   const items = notesQuery.data?.items ?? [];
 
   const save = () => {
@@ -90,7 +91,9 @@ export function LessonNotesSheet({
               styles.sheet,
               {
                 backgroundColor: theme.colors.background,
-                paddingBottom: Math.max(insets.bottom, vs(16)),
+                paddingBottom:
+                  Math.max(insets.bottom, vs(16)) +
+                  (Platform.OS === 'android' ? keyboardOverlap : 0),
               },
             ]}>
             <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />
@@ -109,8 +112,7 @@ export function LessonNotesSheet({
               Private to you. Same notes on web.
             </AppText>
 
-            <ScrollView
-              keyboardShouldPersistTaps="handled"
+            <KeyboardAwareScrollView
               showsVerticalScrollIndicator={false}
               style={styles.list}>
               {notesQuery.isLoading && !notesQuery.data ? <Spinner /> : null}
@@ -147,7 +149,7 @@ export function LessonNotesSheet({
                   </AppText>
                 </View>
               ))}
-            </ScrollView>
+            </KeyboardAwareScrollView>
 
             <Pressable
               onPress={() => setStamp((value) => !value)}

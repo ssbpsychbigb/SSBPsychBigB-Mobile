@@ -4,7 +4,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Modal,
   Platform,
@@ -25,7 +24,7 @@ import { resolveFontFamily } from '@/shared/constants/fonts';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { useTheme } from '@/shared/theme';
-import { AppText, Spinner } from '@/shared/ui';
+import { AppText, AvatarFace, Spinner } from '@/shared/ui';
 
 type PeopleTab = 'all' | 'friends' | 'following' | 'followers';
 
@@ -332,13 +331,7 @@ function PersonRow({ person, showDivider, busy, onPress }: PersonRowProps) {
         pressed ? { backgroundColor: theme.colors.primaryMuted } : null,
       ]}>
       <View style={[styles.avatar, { backgroundColor: theme.colors.primary }]}>
-        {photo ? (
-          <Image source={{ uri: photo }} style={styles.avatarImage} />
-        ) : (
-          <AppText color="inverse" style={styles.initials} weight="bold">
-            {initials}
-          </AppText>
-        )}
+        <AvatarFace label={initials} size={ms(48)} uri={photo} />
       </View>
       <View
         style={[
@@ -398,14 +391,14 @@ const styles = StyleSheet.create({
     marginBottom: vs(10),
     borderRadius: ms(14),
     paddingHorizontal: s(12),
-    height: ms(44),
+    minHeight: ms(44),
+    paddingVertical: ms(6),
   },
   searchInput: {
     flex: 1,
     fontSize: fontSize(15),
     lineHeight: lineHeight(15, 1.3),
     paddingVertical: 0,
-    includeFontPadding: false,
   },
   tabs: {
     flexDirection: 'row',
@@ -446,9 +439,6 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: '100%',
     height: '100%',
-  },
-  initials: {
-    fontSize: fontSize(14),
   },
   body: {
     flex: 1,

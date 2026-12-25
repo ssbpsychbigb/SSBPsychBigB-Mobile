@@ -65,7 +65,7 @@ export function AppText({
   return (
     <RNText
       maxFontSizeMultiplier={maxFontSizeMultiplier}
-      style={[composed, style]}
+      style={[composed, styles.androidPad, style]}
       {...rest}
     />
   );
@@ -76,6 +76,9 @@ export function AppText({
  * display ≈ Large Title, title ≈ Title 2, subtitle ≈ Title 3 / Headline.
  */
 const styles = StyleSheet.create({
+  androidPad: {
+    includeFontPadding: true,
+  },
   display: {
     fontSize: fontSize(28),
     lineHeight: lineHeight(28, 1.2),

@@ -14,7 +14,33 @@ export type NotificationKind =
   | 'course'
   | 'assessment'
   | 'moderation'
-  | 'group';
+  | 'group'
+  | 'institute';
+
+export type NotificationCategory =
+  | 'social'
+  | 'network'
+  | 'mentions'
+  | 'learning'
+  | 'alerts'
+  | 'community';
+
+export type NotificationPreferences = {
+  categories: Record<NotificationCategory, boolean>;
+  quietHours: {
+    enabled: boolean;
+    start: string;
+    end: string;
+    timezone: string;
+  };
+  pushEnabled: boolean;
+  pushConfigured: boolean;
+  readReceiptsEnabled: boolean;
+  email: {
+    product: boolean;
+    marketing: boolean;
+  };
+};
 
 export type NotificationActor = {
   id?: string;

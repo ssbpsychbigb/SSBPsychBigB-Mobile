@@ -2,13 +2,13 @@
  * Horizontal Day Brief rings — Instagram-style circular trays.
  */
 
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Plus } from 'lucide-react-native';
 
 import type { FeedPreviewBrief } from '@/features/feed/data/feed-preview';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarFace } from '@/shared/ui';
 
 export type DayBriefStripProps = {
   briefs: FeedPreviewBrief[];
@@ -83,18 +83,19 @@ export function DayBriefStrip({
                         borderColor: theme.colors.background,
                       },
                     ]}>
-                    {brief.posterUri ? (
-                      <Image source={{ uri: brief.posterUri }} style={styles.poster} />
-                    ) : isSelf && !hasOwnStories ? (
+                    {isSelf && !hasOwnStories && !brief.posterUri ? (
                       <Plus
                         color={theme.colors.primary}
                         size={ms(26)}
                         strokeWidth={2.4}
                       />
                     ) : (
-                      <AppText color="brand" style={styles.initials} weight="bold">
-                        {brief.initials}
-                      </AppText>
+                      <AvatarFace
+                        label={brief.initials}
+                        size={AVATAR_SIZE}
+                        tone="brand"
+                        uri={brief.posterUri}
+                      />
                     )}
                   </View>
                 </View>
@@ -179,10 +180,6 @@ const styles = StyleSheet.create({
   poster: {
     width: '100%',
     height: '100%',
-  },
-  initials: {
-    fontSize: fontSize(18),
-    lineHeight: lineHeight(18, 1.1),
   },
   plusBadge: {
     position: 'absolute',

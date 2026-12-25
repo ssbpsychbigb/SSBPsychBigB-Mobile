@@ -228,10 +228,11 @@ const styles = StyleSheet.create({
     gap: vs(8),
   },
   input: {
-    height: ms(44),
+    minHeight: ms(44),
     borderWidth: 1,
     borderRadius: ms(12),
     paddingHorizontal: s(12),
+    paddingVertical: vs(8),
   },
   row: {
     flexDirection: 'row',

@@ -11,6 +11,7 @@ export type ClubRoomKey =
   | 'about'
   | 'members'
   | 'requests'
+  | 'analytics'
   | 'settings';
 
 export const CLUB_ROOM_LABEL: Record<ClubRoomKey, string> = {
@@ -22,5 +23,6 @@ export const CLUB_ROOM_LABEL: Record<ClubRoomKey, string> = {
   about: 'About',
   members: 'Members',
   requests: 'Requests',
+  analytics: 'Analytics',
   settings: 'Settings',
 };

@@ -25,7 +25,7 @@ import {
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, BrandLogo, Screen, ScreenHeader } from '@/shared/ui';
+import { AppText, BrandLogo, KeyboardAwareScrollView, Screen, ScreenHeader } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 export type LoginScreenProps = NativeStackScreenProps<
@@ -89,7 +89,9 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}>
-        <View style={styles.content}>
+        <KeyboardAwareScrollView
+          contentContainerStyle={styles.content}
+          showsVerticalScrollIndicator={false}>
           <ScreenHeader padded={false}>
             <BrandLogo size="auth" />
           </ScreenHeader>
@@ -160,7 +162,7 @@ export function LoginScreen({ navigation }: LoginScreenProps) {
               </AppText>
             </Pressable>
           </View>
-        </View>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -174,14 +176,14 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: s(24),
     paddingTop: vs(4),
     paddingBottom: vs(28),
   },
   body: {
-    flex: 1,
     marginTop: vs(36),
+    marginBottom: vs(24),
   },
   headline: {
     fontSize: fontSize(22),
@@ -202,7 +204,8 @@ const styles = StyleSheet.create({
     paddingTop: vs(12),
   },
   cta: {
-    height: ms(48),
+    minHeight: ms(48),
+    paddingVertical: ms(10),
     borderRadius: ms(12),
     alignItems: 'center',
     justifyContent: 'center',

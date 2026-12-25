@@ -123,7 +123,7 @@ export function validateResubmitForm(
     next.officerIdDocument = 'Upload a new ID document.';
   }
   if (flaggedSet.has('examGoals') && values.examGoals.length === 0) {
-    next.examGoals = 'Select at least one exam.';
+    next.examGoals = 'Select at least one subject you teach.';
   }
   if (flaggedSet.has('profilePhoto') && !values.profilePhoto?.uri) {
     next.profilePhoto = 'Upload a new profile photo.';

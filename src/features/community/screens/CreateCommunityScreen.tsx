@@ -8,7 +8,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -17,7 +16,8 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ArrowLeft, Check, Hash, ImagePlus, Lock, Unlock } from 'lucide-react-native';
 
 import type { RootStackParamList } from '@/app/navigation/types';
-import { EXAM_GOAL_OPTIONS } from '@/features/auth/constants/exam-goals';
+import { SubjectPicker } from '@/features/auth/components/SubjectPicker';
+import type { ExamGoalValue } from '@/features/auth/constants/exam-goals';
 import { pickFeedImage } from '@/features/feed/lib/pick-feed-image';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { communityApi } from '@/features/community/api/community.api';
@@ -31,7 +31,7 @@ import { resolveFontFamily } from '@/shared/constants/fonts';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, Screen, ScreenHeader } from '@/shared/ui';
+import { AppText, Button, KeyboardAwareScrollView, Screen, ScreenHeader } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateCommunity'>;
@@ -220,9 +220,8 @@ export function CreateCommunityScreen({ navigation }: Props) {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}>
-        <ScrollView
+        <KeyboardAwareScrollView
           contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           {!allowed ? (
             <View
@@ -320,40 +319,19 @@ export function CreateCommunityScreen({ navigation }: Props) {
                   value={description}
                 />
                 <AppText color="secondary" variant="caption" weight="semibold">
-                  EXAM FOCUS
+                  SUBJECTS
                 </AppText>
-                <View style={styles.goals}>
-                  {EXAM_GOAL_OPTIONS.slice(0, 8).map((goal) => {
-                    const on = examGoals.includes(goal.value);
-                    return (
-                      <Pressable
-                        key={goal.value}
-                        onPress={() =>
-                          setExamGoals((prev) =>
-                            on
-                              ? prev.filter((item) => item !== goal.value)
-                              : [...prev, goal.value],
-                          )
-                        }
-                        style={[
-                          styles.goal,
-                          {
-                            backgroundColor: on
-                              ? theme.colors.primary
-                              : theme.colors.surface,
-                            borderColor: on ? theme.colors.primary : theme.colors.border,
-                          },
-                        ]}>
-                        <AppText
-                          color={on ? 'inverse' : 'secondary'}
-                          variant="caption"
-                          weight="semibold">
-                          {goal.label}
-                        </AppText>
-                      </Pressable>
-                    );
-                  })}
-                </View>
+                <SubjectPicker
+                  multi
+                  onToggle={(value: ExamGoalValue) =>
+                    setExamGoals((prev) =>
+                      prev.includes(value)
+                        ? prev.filter((item) => item !== value)
+                        : [...prev, value],
+                    )
+                  }
+                  selected={examGoals}
+                />
                 {quotaFull ? (
                   <AppText color="muted" variant="caption">
                     Institute quota is full. Super Admin must raise it on web.
@@ -509,7 +487,7 @@ export function CreateCommunityScreen({ navigation }: Props) {
               </View>
             </View>
           ) : null}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -600,10 +578,11 @@ const styles = StyleSheet.create({
     gap: vs(10),
   },
   input: {
-    height: ms(48),
+    minHeight: ms(48),
     borderWidth: 1,
     borderRadius: ms(14),
     paddingHorizontal: s(12),
+    paddingVertical: ms(10),
     fontSize: 15,
   },
   multiline: {

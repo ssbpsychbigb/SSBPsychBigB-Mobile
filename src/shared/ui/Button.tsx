@@ -70,18 +70,21 @@ export function Button({
 
   const sizeStyles: Record<ButtonSize, ViewStyle> = {
     sm: {
-      height: BUTTON_HEIGHT.sm,
+      minHeight: BUTTON_HEIGHT.sm,
       paddingHorizontal: s(14),
+      paddingVertical: ms(6),
       borderRadius: ms(10),
     },
     md: {
-      height: BUTTON_HEIGHT.md,
+      minHeight: BUTTON_HEIGHT.md,
       paddingHorizontal: s(16),
+      paddingVertical: ms(8),
       borderRadius: ms(12),
     },
     lg: {
-      height: BUTTON_HEIGHT.lg,
+      minHeight: BUTTON_HEIGHT.lg,
       paddingHorizontal: s(18),
+      paddingVertical: ms(8),
       borderRadius: ms(12),
     },
   };
@@ -116,7 +119,12 @@ export function Button({
           }
         />
       ) : typeof children === 'string' ? (
-        <AppText variant="label" color={labelColor}>
+        <AppText
+          adjustsFontSizeToFit
+          color={labelColor}
+          minimumFontScale={0.8}
+          numberOfLines={1}
+          variant="label">
           {children}
         </AppText>
       ) : (

@@ -1,6 +1,5 @@
 /**
- * Solid tab strip overlaid on the scene. The FAB lift is not painted,
- * so it does not add a second white box above the icons.
+ * Solid tab strip overlaid on the scene. Center FAB = AI Mentor.
  */
 
 import { useContext, useEffect, useMemo, type ReactNode } from 'react';
@@ -16,9 +15,9 @@ import type { NavigationState } from 'react-native-tab-view';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Clapperboard,
-  FileText,
   Hash,
   Home,
+  Sparkles,
   UserRound,
 } from 'lucide-react-native';
 
@@ -26,9 +25,10 @@ import type { AppTabRoute, AppTabRouteKey } from '@/app/navigation/types';
 import { useAuthStore } from '@/features/auth';
 import { getUserInitials } from '@/features/home/lib/user-initials';
 import { resolveFontFamily } from '@/shared/constants/fonts';
-import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
+import { fontSize, lineHeight, ms, vs } from '@/shared/lib/responsive';
+import { useKeyboardVisible } from '@/shared/lib/use-keyboard-overlap';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarInitials } from '@/shared/ui';
 
 /** Icon + label row height. */
 export const TAB_BAR_BASE_HEIGHT = vs(56);
@@ -39,17 +39,13 @@ export const FAB_SIZE = ms(56);
 export type CustomFloatingTabBarProps = {
   navigationState: NavigationState<AppTabRoute>;
   jumpTo: (key: string) => void;
-  /**
-   * Pager scroll position. Drives the active style on the UI thread so the
-   * highlight moves with the page instead of after it settles.
-   */
   position?: Animated.AnimatedInterpolation<number> | null;
 };
 
-type SideTabKey = Exclude<AppTabRouteKey, 'myCourse'>;
+type SideTabKey = Exclude<AppTabRouteKey, 'mentor'>;
 
 /**
- * Design-matched bottom chrome: 5 equal tabs, floating My Course FAB.
+ * 5 tabs — elevated Mentor FAB is always one tap from anywhere in the shell.
  */
 export function CustomFloatingTabBar({
   navigationState,
@@ -62,6 +58,7 @@ export function CustomFloatingTabBar({
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
   const initials = getUserInitials(user?.fullName);
+  const keyboardVisible = useKeyboardVisible();
 
   const onHeightChange = useContext(BottomTabBarHeightCallbackContext);
   const bottomPad = Math.max(insets.bottom, vs(8));
@@ -98,15 +95,11 @@ export function CustomFloatingTabBar({
               : theme.palette.neutral[100],
           },
         ]}>
-        <AppText
-          style={{
-            color: focused ? active : inactive,
-            fontSize: fontSize(10),
-            lineHeight: lineHeight(10, 1.2),
-            fontFamily: resolveFontFamily('semibold'),
-          }}>
-          {initials}
-        </AppText>
+        <AvatarInitials
+          color={focused ? active : inactive}
+          label={initials}
+          size={ms(24)}
+        />
       </View>
     ) : (
       <UserRound color={color} size={ms(22)} strokeWidth={focused ? 2.5 : 2} />
@@ -116,6 +109,16 @@ export function CustomFloatingTabBar({
   useEffect(() => {
     return () => onHeightChange?.(0);
   }, [onHeightChange]);
+
+  useEffect(() => {
+    if (keyboardVisible) {
+      onHeightChange?.(0);
+    }
+  }, [keyboardVisible, onHeightChange]);
+
+  if (keyboardVisible) {
+    return null;
+  }
 
   return (
     <View
@@ -127,7 +130,6 @@ export function CustomFloatingTabBar({
       }}
       pointerEvents="box-none"
       style={styles.shell}>
-      {/* Unpainted lift — only the FAB sits here, not a white box. */}
       <View pointerEvents="box-none" style={{ height: FAB_LIFT }} />
 
       <View
@@ -139,10 +141,10 @@ export function CustomFloatingTabBar({
             borderTopColor: theme.colors.border,
           },
         ]}>
-        <View style={[styles.row, { height: TAB_BAR_BASE_HEIGHT }]}>
+        <View style={[styles.row, { minHeight: TAB_BAR_BASE_HEIGHT }]}>
           {navigationState.routes.map((route, index) => {
             const focused = navigationState.index === index;
-            const isCenter = route.key === 'myCourse';
+            const isCenter = route.key === 'mentor';
 
             return (
               <Pressable
@@ -176,6 +178,8 @@ export function CustomFloatingTabBar({
                     position={position}>
                     {(isActive) => (
                       <AppText
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.72}
                         numberOfLines={1}
                         style={[
                           styles.label,
@@ -199,9 +203,9 @@ export function CustomFloatingTabBar({
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="My Course"
-        accessibilityState={{ selected: activeKey === 'myCourse' }}
-        onPress={() => jumpTo('myCourse')}
+        accessibilityLabel="AI Mentor"
+        accessibilityState={{ selected: activeKey === 'mentor' }}
+        onPress={() => jumpTo('mentor')}
         style={({ pressed }) => [
           styles.fab,
           {
@@ -209,9 +213,10 @@ export function CustomFloatingTabBar({
             top: FAB_LIFT - FAB_SIZE / 2 + vs(2),
             backgroundColor: theme.colors.primary,
             opacity: pressed ? 0.92 : 1,
+            transform: [{ scale: activeKey === 'mentor' ? 1.04 : 1 }],
           },
         ]}>
-        <FileText color="#FFFFFF" size={ms(24)} strokeWidth={2.25} />
+        <Sparkles color="#FFFFFF" size={ms(24)} strokeWidth={2.25} />
       </Pressable>
     </View>
   );
@@ -225,10 +230,6 @@ type FocusCrossfadeProps = {
   children: (focused: boolean) => ReactNode;
 };
 
-/**
- * Crossfades active and inactive chrome with the pager position.
- * Falls back to the settled index until the pager position is bound.
- */
 function FocusCrossfade({
   position,
   index,
@@ -310,10 +311,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   labelSlot: {
-    height: lineHeight(11, 1.27),
+    minHeight: lineHeight(11, 1.35),
     alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 2,
   },
   crossfade: {
     position: 'absolute',
@@ -328,7 +330,8 @@ const styles = StyleSheet.create({
     fontSize: fontSize(11),
     lineHeight: lineHeight(11, 1.27),
     textAlign: 'center',
-    includeFontPadding: false,
+    includeFontPadding: true,
+    width: '100%',
   },
   fab: {
     position: 'absolute',
@@ -351,5 +354,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
 });

@@ -23,7 +23,8 @@ export type BrandLogoProps = {
 };
 
 const SIZE_SPEC: Record<BrandLogoSize, { height: number; maxWidth: number }> = {
-  header: { height: vs(28), maxWidth: s(168) },
+  /** Slimmer lockup so Feed header icons never collide with the wordmark. */
+  header: { height: vs(26), maxWidth: s(132) },
   auth: { height: vs(30), maxWidth: s(200) },
   hero: { height: vs(58), maxWidth: s(300) },
   splash: { height: vs(68), maxWidth: s(320) },

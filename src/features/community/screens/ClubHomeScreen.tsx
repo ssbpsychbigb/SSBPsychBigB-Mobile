@@ -3,7 +3,7 @@
  */
 
 import { useMemo, useState } from 'react';
-import { Image, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
   ArrowLeft,
@@ -19,6 +19,7 @@ import type { RootStackParamList } from '@/app/navigation/types';
 import { JoinToContinueSheet } from '@/features/auth/components/JoinToContinueSheet';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { communityApi } from '@/features/community/api/community.api';
+import { ClubAnalyticsPane } from '@/features/community/components/ClubAnalyticsPane';
 import { ClubEventsPane } from '@/features/community/components/ClubEventsPane';
 import {
   ClubFeedOverlays,
@@ -45,7 +46,7 @@ import { toCommunityCard } from '@/features/community/lib/to-community-card';
 import { useScreenTopPadding } from '@/shared/lib/safe-area';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, ConfirmModal, Screen, Spinner } from '@/shared/ui';
+import { AppText, AvatarFace, Button, ConfirmModal, KeyboardAwareScrollView, Screen, Spinner } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ClubHome'>;
@@ -79,6 +80,9 @@ export function ClubHomeScreen({ navigation, route }: Props) {
     }
     if (community?.canManageMembers || community?.canModerate) {
       base.push('requests');
+    }
+    if (community?.canModerate) {
+      base.push('analytics');
     }
     if (
       community?.canEditSettings ||
@@ -162,9 +166,8 @@ export function ClubHomeScreen({ navigation, route }: Props) {
       mode={room === 'qa' ? 'question' : 'all'}
       onNeedJoin={onNeedJoin}>
     <Screen padded={false} safeTop={false} style={{ backgroundColor: theme.colors.background }}>
-      <ScrollView
+      <KeyboardAwareScrollView
         contentContainerStyle={styles.body}
-        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         <View style={styles.coverWrap}>
           <View style={[styles.cover, { backgroundColor: theme.colors.primaryMuted }]}>
@@ -206,13 +209,7 @@ export function ClubHomeScreen({ navigation, route }: Props) {
                 borderColor: theme.colors.background,
               },
             ]}>
-            {card.avatarUri ? (
-              <Image source={{ uri: card.avatarUri }} style={styles.coverImage} />
-            ) : (
-              <AppText color="inverse" variant="subtitle" weight="bold">
-                {card.initials}
-              </AppText>
-            )}
+            <AvatarFace label={card.initials} size={ms(76)} uri={card.avatarUri} />
           </View>
           <AppText style={styles.name} variant="title" weight="bold">
             {community.name}
@@ -379,9 +376,10 @@ export function ClubHomeScreen({ navigation, route }: Props) {
           {room === 'requests' ? (
             <ClubMembersPane community={community} mode="requests" />
           ) : null}
+          {room === 'analytics' ? <ClubAnalyticsPane community={community} /> : null}
           {room === 'settings' ? <ClubSettingsPane community={community} /> : null}
         </View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <JoinToContinueSheet
         message="Create an account to request this club."

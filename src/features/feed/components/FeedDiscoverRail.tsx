@@ -113,10 +113,10 @@ const styles = StyleSheet.create({
     marginBottom: vs(6),
   },
   label: {
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
   hint: {
-    includeFontPadding: false,
+    includeFontPadding: true,
     marginTop: vs(2),
   },
 });

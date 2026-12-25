@@ -240,6 +240,14 @@ function GridTile({
         </View>
       ) : null}
 
+      {post.author?.role === 'institute' ? (
+        <View style={styles.instituteBadge}>
+          <AppText color="inverse" variant="caption" weight="semibold">
+            Institute
+          </AppText>
+        </View>
+      ) : null}
+
       {post.pinnedAt ? (
         <View style={styles.pin}>
           <Pin color="#FFFFFF" fill="#FFFFFF" size={ms(12)} strokeWidth={2.2} />
@@ -298,6 +306,15 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: s(6),
     right: s(6),
+  },
+  instituteBadge: {
+    position: 'absolute',
+    left: s(4),
+    bottom: s(4),
+    backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: ms(8),
+    paddingHorizontal: s(6),
+    paddingVertical: vs(2),
   },
   pin: {
     position: 'absolute',

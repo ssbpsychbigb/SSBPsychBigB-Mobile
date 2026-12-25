@@ -1,43 +1,47 @@
 /**
- * Home search — people, courses, and institutes in one place.
+ * Universal search — people, posts, courses, communities, institutes.
  */
 
-import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { useQuery } from '@tanstack/react-query';
-import { BookOpen, Building2, Search, UserRound } from 'lucide-react-native';
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Clock, Search, X } from 'lucide-react-native';
 
 import { useRootNavigate } from '@/app/navigation/useRootNavigate';
-import { useAuthStore } from '@/features/auth/store/auth.store';
-import { feedApi } from '@/features/feed/api/feed.api';
-import type { DirectoryPerson } from '@/features/feed/types/feed.types';
-import type { AuthRole } from '@/features/auth/types/auth.types';
-import { getRoleLabel } from '@/features/home/lib/role-label';
-import { getUserInitials } from '@/features/home/lib/user-initials';
-import { courseApi } from '@/features/learn/api/course.api';
-import type { CourseCard } from '@/features/learn/types/course.types';
 import { requireMemberProfileParams } from '@/features/profile/lib/require-member-profile';
+import { SearchHitRow } from '@/features/search/components/SearchHitRow';
+import { useUniversalSearchQuery } from '@/features/search/hooks/useUniversalSearchQuery';
+import {
+  clearRecentSearches,
+  readRecentSearches,
+  rememberSearch,
+  removeRecentSearch,
+} from '@/features/search/lib/recent-searches';
+import {
+  SEARCH_TABS,
+  type SearchHit,
+  type SearchType,
+} from '@/features/search/types';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { ms, s, vs } from '@/shared/lib/responsive';
-import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { useTheme } from '@/shared/theme';
 import { AppText, SocialStackChrome, Spinner } from '@/shared/ui';
+import { showToast } from '@/shared/ui/toast';
 
-type Kind = 'people' | 'courses' | 'institutes';
-
-const KINDS: { id: Kind; label: string }[] = [
-  { id: 'people', label: 'People' },
-  { id: 'courses', label: 'Courses' },
-  { id: 'institutes', label: 'Institutes' },
+const SECTION_ORDER: Array<{ key: Exclude<SearchType, 'all'>; title: string }> = [
+  { key: 'people', title: 'People' },
+  { key: 'institutes', title: 'Institutes' },
+  { key: 'courses', title: 'Courses' },
+  { key: 'communities', title: 'Communities' },
+  { key: 'posts', title: 'Posts' },
 ];
 
 export function SearchScreen() {
   const theme = useTheme();
   const goRoot = useRootNavigate();
-  const token = useAuthStore((state) => state.accessToken);
   const [draft, setDraft] = useState('');
   const [query, setQuery] = useState('');
-  const [kind, setKind] = useState<Kind>('people');
+  const [type, setType] = useState<SearchType>('all');
+  const [recents, setRecents] = useState(readRecentSearches);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(draft.trim()), 300);
@@ -45,42 +49,68 @@ export function SearchScreen() {
   }, [draft]);
 
   const ready = query.length >= 2;
-  const peopleQuery = useQuery({
-    queryKey: ['directory', kind, query],
-    enabled: ready && kind !== 'courses',
-    queryFn: () =>
-      feedApi.searchDirectory(kind === 'institutes' ? 'institutes' : 'people', query, token),
-  });
-  const courseQuery = useQuery({
-    queryKey: ['course-search', query],
-    enabled: ready && kind === 'courses',
-    queryFn: () => courseApi.list({ q: query, limit: 20, token }),
-  });
+  const search = useUniversalSearchQuery(query, type);
+  const data = search.data;
 
-  const loading =
-    ready && (kind === 'courses' ? courseQuery.isPending : peopleQuery.isPending);
-  const failed = kind === 'courses' ? courseQuery.isError : peopleQuery.isError;
-  const people = peopleQuery.data?.items ?? [];
-  const courses = courseQuery.data?.items ?? [];
-  const empty =
-    ready &&
-    !loading &&
-    !failed &&
-    (kind === 'courses' ? courses.length === 0 : people.length === 0);
-
-  const openPerson = (person: DirectoryPerson) => {
-    const params = requireMemberProfileParams(
-      person.username,
-      person.instituteName || person.fullName,
-    );
-    if (params) {
-      goRoot('MemberProfile', params);
+  useEffect(() => {
+    if (ready) {
+      setRecents(rememberSearch(query));
     }
+  }, [query, ready]);
+
+  const sections = useMemo(() => {
+    if (!data) {
+      return [];
+    }
+    return SECTION_ORDER.map((section) => ({
+      ...section,
+      items: data[section.key] ?? [],
+    })).filter((section) => {
+      if (type !== 'all' && section.key !== type) {
+        return false;
+      }
+      return section.items.length > 0;
+    });
+  }, [data, type]);
+
+  const empty = ready && !search.isPending && !search.isError && sections.length === 0;
+  const showRecents = draft.trim().length < 2 && recents.length > 0;
+
+  const openHit = (hit: SearchHit) => {
+    if (hit.kind === 'person' || hit.kind === 'institute') {
+      const params = requireMemberProfileParams(hit.username, hit.title);
+      if (params) {
+        goRoot('MemberProfile', params);
+      }
+      return;
+    }
+    if (hit.kind === 'post') {
+      goRoot('PostDetail', { postId: hit.id });
+      return;
+    }
+    if (hit.kind === 'course') {
+      if (!hit.slug) {
+        showToast.error('Course unavailable', 'This course has no public page yet.');
+        return;
+      }
+      goRoot('CourseDetail', { slug: hit.slug });
+      return;
+    }
+    if (!hit.slug) {
+      showToast.error('Club unavailable', 'This community has no public page yet.');
+      return;
+    }
+    goRoot('ClubHome', { slug: hit.slug });
+  };
+
+  const applyRecent = (value: string) => {
+    setDraft(value);
+    setQuery(value.trim());
   };
 
   return (
     <SocialStackChrome
-      subtitle="People, courses, and institutes"
+      subtitle="People, posts, courses, and clubs"
       title="Search">
       <View
         style={[
@@ -89,15 +119,11 @@ export function SearchScreen() {
         ]}>
         <Search color={theme.colors.textMuted} size={ms(18)} strokeWidth={2} />
         <TextInput
+          accessibilityLabel="Search"
           autoFocus
           onChangeText={setDraft}
-          placeholder={
-            kind === 'courses'
-              ? 'Search a course'
-              : kind === 'institutes'
-                ? 'Search an institute'
-                : 'Search a name or @username'
-          }
+          multiline={false}
+          placeholder="Search BIGB"
           placeholderTextColor={theme.colors.textMuted}
           returnKeyType="search"
           style={[
@@ -106,24 +132,39 @@ export function SearchScreen() {
           ]}
           value={draft}
         />
+        {draft ? (
+          <Pressable
+            accessibilityLabel="Clear search"
+            hitSlop={ms(8)}
+            onPress={() => {
+              setDraft('');
+              setQuery('');
+            }}
+            style={styles.clear}>
+            <X color={theme.colors.textMuted} size={ms(16)} strokeWidth={2.2} />
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={styles.chips}>
-        {KINDS.map((item) => {
-          const active = kind === item.id;
+        {SEARCH_TABS.map((item) => {
+          const active = type === item.id;
           return (
             <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ selected: active }}
               key={item.id}
-              onPress={() => setKind(item.id)}
+              onPress={() => setType(item.id)}
               style={[
                 styles.chip,
                 {
-                  backgroundColor: active ? theme.colors.primary : theme.colors.surface,
+                  backgroundColor: active ? theme.colors.primary : theme.colors.background,
                   borderColor: active ? theme.colors.primary : theme.colors.border,
                 },
               ]}>
               <AppText
-                style={{ color: active ? '#FFFFFF' : theme.colors.text }}
+                color={active ? 'inverse' : 'secondary'}
+                numberOfLines={1}
                 variant="caption"
                 weight="semibold">
                 {item.label}
@@ -133,24 +174,73 @@ export function SearchScreen() {
         })}
       </View>
 
-      {!ready ? (
-        <AppText color="muted" style={styles.hint} variant="caption">
-          Type at least two letters.
-        </AppText>
+      {showRecents ? (
+        <View style={styles.recents}>
+          <View style={styles.recentHead}>
+            <AppText variant="label" weight="semibold">
+              Recent
+            </AppText>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={ms(8)}
+              onPress={() => {
+                clearRecentSearches();
+                setRecents([]);
+              }}>
+              <AppText color="brand" variant="caption" weight="semibold">
+                Clear
+              </AppText>
+            </Pressable>
+          </View>
+          {recents.map((item) => (
+            <View key={item} style={styles.recentRow}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => applyRecent(item)}
+                style={styles.recentMain}>
+                <Clock color={theme.colors.textMuted} size={ms(16)} strokeWidth={2} />
+                <AppText numberOfLines={1} style={styles.recentText} variant="body">
+                  {item}
+                </AppText>
+              </Pressable>
+              <Pressable
+                accessibilityLabel={`Remove ${item}`}
+                hitSlop={ms(8)}
+                onPress={() => setRecents(removeRecentSearch(item))}
+                style={styles.clear}>
+                <X color={theme.colors.textMuted} size={ms(14)} strokeWidth={2.2} />
+              </Pressable>
+            </View>
+          ))}
+        </View>
       ) : null}
 
-      {loading ? (
+      {!ready && !showRecents ? (
+        <View
+          style={[
+            styles.empty,
+            { backgroundColor: theme.colors.background, borderColor: theme.colors.border },
+          ]}>
+          <View style={[styles.emptyIcon, { backgroundColor: theme.colors.primaryMuted }]}>
+            <Search color={theme.colors.primary} size={ms(22)} />
+          </View>
+          <AppText style={styles.center} variant="subtitle" weight="bold">
+            Start a search
+          </AppText>
+          <AppText color="secondary" style={styles.center} variant="body">
+            Type at least two letters. Try a name, a course, a club, or a word from a post.
+          </AppText>
+        </View>
+      ) : null}
+
+      {ready && search.isPending ? (
         <View style={styles.state}>
           <Spinner size="small" />
         </View>
       ) : null}
 
-      {failed ? (
-        <Pressable
-          onPress={() =>
-            void (kind === 'courses' ? courseQuery.refetch() : peopleQuery.refetch())
-          }
-          style={styles.state}>
+      {ready && search.isError ? (
+        <Pressable onPress={() => void search.refetch()} style={styles.state}>
           <AppText variant="caption" weight="semibold">
             Could not search. Tap to try again.
           </AppText>
@@ -158,104 +248,49 @@ export function SearchScreen() {
       ) : null}
 
       {empty ? (
-        <View style={styles.state}>
-          <AppText color="muted" variant="caption">
-            No {kind} for “{query}”
+        <View
+          style={[
+            styles.empty,
+            { backgroundColor: theme.colors.background, borderColor: theme.colors.border },
+          ]}>
+          <AppText style={styles.center} variant="subtitle" weight="bold">
+            No results for “{query}”
+          </AppText>
+          <AppText color="secondary" style={styles.center} variant="body">
+            Try another spelling, a course title, or an @username.
           </AppText>
         </View>
       ) : null}
 
-      {kind === 'courses'
-        ? courses.map((course) => (
-            <CourseRow
-              course={course}
-              key={course.id}
-              onPress={() => goRoot('CourseDetail', { slug: course.slug })}
-            />
-          ))
-        : people.map((person) => (
-            <PersonRow
-              key={person.id}
-              onPress={() => openPerson(person)}
-              person={person}
-              institute={kind === 'institutes'}
+      {sections.map((section) => (
+        <View key={section.key} style={styles.section}>
+          {type === 'all' ? (
+            <View style={styles.sectionHead}>
+              <AppText color="muted" variant="caption" weight="semibold">
+                {section.title.toUpperCase()}
+              </AppText>
+              {section.items.length >= 5 ? (
+                <Pressable
+                  accessibilityRole="button"
+                  hitSlop={ms(8)}
+                  onPress={() => setType(section.key)}>
+                  <AppText color="brand" variant="caption" weight="semibold">
+                    See all
+                  </AppText>
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+          {section.items.map((hit) => (
+            <SearchHitRow
+              hit={hit}
+              key={`${hit.kind}-${hit.id}`}
+              onPress={() => openHit(hit)}
             />
           ))}
+        </View>
+      ))}
     </SocialStackChrome>
-  );
-}
-
-function PersonRow({
-  person,
-  institute,
-  onPress,
-}: {
-  person: DirectoryPerson;
-  institute: boolean;
-  onPress: () => void;
-}) {
-  const theme = useTheme();
-  const photo = resolveUploadUrl(person.profilePhotoPath);
-  const title = institute
-    ? person.instituteName || person.fullName || 'Institute'
-    : person.fullName || person.username;
-  const detail = person.username
-    ? `@${person.username} · ${getRoleLabel(person.role as AuthRole)}`
-    : getRoleLabel(person.role as AuthRole);
-
-  return (
-    <Pressable onPress={onPress} style={styles.result}>
-      <View style={[styles.avatar, { backgroundColor: theme.colors.primary }]}>
-        {photo ? (
-          <Image source={{ uri: photo }} style={StyleSheet.absoluteFill} />
-        ) : institute ? (
-          <Building2 color="#FFFFFF" size={ms(16)} />
-        ) : (
-          <AppText color="inverse" variant="caption" weight="bold">
-            {getUserInitials(title)}
-          </AppText>
-        )}
-      </View>
-      <View style={styles.copy}>
-        <AppText numberOfLines={1} variant="body" weight="semibold">
-          {title}
-        </AppText>
-        <AppText color="muted" numberOfLines={1} variant="caption">
-          {detail}
-        </AppText>
-      </View>
-      {institute ? (
-        <Building2 color={theme.colors.textMuted} size={ms(16)} />
-      ) : (
-        <UserRound color={theme.colors.textMuted} size={ms(16)} />
-      )}
-    </Pressable>
-  );
-}
-
-function CourseRow({ course, onPress }: { course: CourseCard; onPress: () => void }) {
-  const theme = useTheme();
-  const cover = resolveUploadUrl(course.coverPath);
-  const who = course.instructor?.name || course.institute?.name || 'Course';
-
-  return (
-    <Pressable onPress={onPress} style={styles.result}>
-      <View style={[styles.avatar, { backgroundColor: theme.colors.primaryMuted }]}>
-        {cover ? (
-          <Image source={{ uri: cover }} style={StyleSheet.absoluteFill} />
-        ) : (
-          <BookOpen color={theme.colors.primary} size={ms(16)} />
-        )}
-      </View>
-      <View style={styles.copy}>
-        <AppText numberOfLines={1} variant="body" weight="semibold">
-          {course.title}
-        </AppText>
-        <AppText color="muted" numberOfLines={1} variant="caption">
-          {who}
-        </AppText>
-      </View>
-    </Pressable>
   );
 }
 
@@ -265,51 +300,98 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: s(8),
     borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: ms(14),
-    paddingHorizontal: s(12),
-    minHeight: ms(46),
+    borderRadius: ms(999),
+    paddingHorizontal: s(14),
+    minHeight: vs(48),
     marginBottom: vs(12),
   },
   input: {
     flex: 1,
+    minWidth: 0,
+    minHeight: ms(44),
     fontSize: ms(15),
     paddingVertical: vs(8),
   },
+  clear: {
+    width: ms(28),
+    height: ms(28),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   chips: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: s(8),
-    marginBottom: vs(8),
+    marginBottom: vs(12),
   },
   chip: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: ms(16),
+    borderWidth: 1,
+    borderRadius: ms(18),
     paddingHorizontal: s(12),
     paddingVertical: vs(6),
+    minHeight: ms(36),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  hint: {
-    marginTop: vs(12),
+  recents: {
+    gap: vs(4),
+    marginBottom: vs(8),
+  },
+  recentHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: vs(4),
+  },
+  recentRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: ms(44),
+  },
+  recentMain: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(10),
+    paddingVertical: vs(8),
+  },
+  recentText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  empty: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: ms(20),
+    padding: ms(20),
+    alignItems: 'center',
+    gap: ms(8),
+    marginTop: vs(8),
+  },
+  emptyIcon: {
+    width: ms(52),
+    height: ms(52),
+    borderRadius: ms(26),
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: vs(4),
+  },
+  center: {
+    textAlign: 'center',
   },
   state: {
     minHeight: vs(72),
     alignItems: 'center',
     justifyContent: 'center',
   },
-  result: {
+  section: {
+    marginBottom: vs(10),
+  },
+  sectionHead: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: s(12),
-    paddingVertical: vs(10),
-  },
-  avatar: {
-    width: ms(44),
-    height: ms(44),
-    borderRadius: ms(22),
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  copy: {
-    flex: 1,
-    gap: vs(2),
+    justifyContent: 'space-between',
+    marginBottom: vs(4),
+    gap: s(8),
   },
 });

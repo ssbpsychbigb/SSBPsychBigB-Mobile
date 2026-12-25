@@ -4,6 +4,7 @@
 
 export const STORY_CAPTION_MAX = 280;
 export const STORY_OVERLAY_MAX = 160;
+export const STORY_VIDEO_MAX_SEC = 60;
 
 export const STORY_REACTIONS = ['❤️', '🔥', '👏', '😮', '😂', '🙌'] as const;
 
@@ -43,19 +44,62 @@ export const STORY_BG_COLORS = [
 ] as const;
 
 export const STORY_MUSIC_TRACKS = [
-  { id: 'original', label: 'Original audio' },
-  { id: 'calm-focus', label: 'Calm Focus' },
-  { id: 'march-on', label: 'March On' },
-  { id: 'dawn-drill', label: 'Dawn Drill' },
-  { id: 'quiet-ambition', label: 'Quiet Ambition' },
+  { id: 'original', label: 'Original audio', previewUrl: '' },
+  {
+    id: 'calm-focus',
+    label: 'Calm Focus',
+    previewUrl: 'https://assets.mixkit.co/music/preview/mixkit-dreaming-big-31.mp3',
+  },
+  {
+    id: 'march-on',
+    label: 'March On',
+    previewUrl:
+      'https://assets.mixkit.co/music/preview/mixkit-driving-ambition-32.mp3',
+  },
+  {
+    id: 'dawn-drill',
+    label: 'Dawn Drill',
+    previewUrl:
+      'https://assets.mixkit.co/music/preview/mixkit-tech-house-vibes-130.mp3',
+  },
+  {
+    id: 'quiet-ambition',
+    label: 'Quiet Ambition',
+    previewUrl:
+      'https://assets.mixkit.co/music/preview/mixkit-serene-view-443.mp3',
+  },
 ] as const;
 
 export type StoryStickerDraft = {
   id: string;
-  type: 'mention' | 'hashtag' | 'location' | 'link' | 'poll' | 'question' | 'text';
+  type:
+    | 'mention'
+    | 'hashtag'
+    | 'location'
+    | 'link'
+    | 'poll'
+    | 'question'
+    | 'text'
+    | 'drawing';
   label: string;
   value: string;
   x: number;
   y: number;
   options?: string[];
 };
+
+export type StoryDrawPoint = { x: number; y: number };
+export type StoryDrawStroke = {
+  color: string;
+  width: number;
+  points: StoryDrawPoint[];
+};
+
+export const STORY_DRAW_COLORS = [
+  '#FFFFFF',
+  '#FF3B30',
+  '#FFCC00',
+  '#34C759',
+  '#007AFF',
+  '#AF52DE',
+] as const;

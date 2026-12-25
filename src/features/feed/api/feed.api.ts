@@ -66,10 +66,38 @@ export const feedApi = {
     });
   },
 
-  sharePost(postId: string, token: string) {
+  sharePost(postId: string, token: string, record = true) {
     return apiRequest<SharePayload>(`/posts/${postId}/share`, {
       method: 'POST',
       token,
+      body: { record },
+    });
+  },
+
+  resharePost(postId: string, token: string, content?: string) {
+    return apiRequest<FeedPost>(`/posts/${postId}/reshare`, {
+      method: 'POST',
+      token,
+      body: { content: content || '' },
+    });
+  },
+
+  votePostPoll(postId: string, optionId: string, token: string) {
+    return apiRequest<{
+      optionId: string;
+      poll: NonNullable<FeedPost['poll']>;
+    }>(`/posts/${postId}/poll/vote`, {
+      method: 'POST',
+      token,
+      body: { optionId },
+    });
+  },
+
+  acceptAnswer(postId: string, commentId: string, token: string) {
+    return apiRequest<{ acceptedAnswerId: string }>(`/posts/${postId}/accept-answer`, {
+      method: 'POST',
+      token,
+      body: { commentId },
     });
   },
 
@@ -183,11 +211,50 @@ export const feedApi = {
   getReels(token?: string | null, cursor?: string | null) {
     return apiRequest<FeedPage>(withCursor('/feed/reels', cursor), { token });
   },
+
+  getHashtagFeed(tag: string, token?: string | null, cursor?: string | null) {
+    const encoded = encodeURIComponent(tag.replace(/^#/, '').trim());
+    return apiRequest<FeedPage & { tag?: string }>(
+      withCursor(`/hashtags/${encoded}`, cursor),
+      { token },
+    );
+  },
+
+  getTrendingHashtags(token?: string | null, days = 7, limit = 12) {
+    const search = new URLSearchParams({
+      days: String(days),
+      limit: String(limit),
+    });
+    return apiRequest<{ items: Array<{ tag: string; count: number }>; windowDays: number }>(
+      `/hashtags/trending?${search.toString()}`,
+      { token },
+    );
+  },
+
+  listTrash(token: string, cursor?: string | null) {
+    return apiRequest<FeedPage & { recoveryDays?: number }>(
+      withCursor('/posts/trash', cursor),
+      { token },
+    );
+  },
+
+  restorePost(postId: string, token: string) {
+    return apiRequest<FeedPost>(`/posts/${encodeURIComponent(postId)}/restore`, {
+      method: 'POST',
+      token,
+    });
+  },
 };
 
 export const dayBriefApi = {
   list(token?: string | null) {
     return apiRequest<{ items: DayBriefItem[] }>('/day-briefs', { token });
+  },
+
+  get(token: string, briefId: string) {
+    return apiRequest<DayBriefItem>(`/day-briefs/${encodeURIComponent(briefId)}`, {
+      token,
+    });
   },
 
   uploadMedia(formData: FormData, token: string) {
@@ -205,12 +272,14 @@ export const dayBriefApi = {
       mediaUrl?: string;
       mediaType: 'image' | 'video' | 'text';
       durationSec?: number;
+      clipStartSec?: number;
       thumbnailUrl?: string;
       visibility?: 'public' | 'followers' | 'close_friends';
       audienceUserIds?: string[];
       excludeUserIds?: string[];
       backgroundColor?: string;
       overlayText?: string;
+      overlayStyle?: import('@/features/feed/lib/story-overlay').StoryOverlayStyle;
       musicId?: string;
       musicLabel?: string;
       stickers?: Array<{
@@ -308,6 +377,29 @@ export const dayBriefApi = {
       `/day-briefs/highlights/${highlightId}`,
       { method: 'DELETE', token },
     );
+  },
+
+  updateHighlight(
+    token: string,
+    highlightId: string,
+    input: { title?: string; coverUrl?: string },
+  ) {
+    return apiRequest<
+      import('@/features/feed/types/feed.types').DayBriefHighlight
+    >(`/day-briefs/highlights/${highlightId}`, {
+      method: 'PATCH',
+      token,
+      body: input,
+    });
+  },
+
+  removeHighlightItem(token: string, highlightId: string, itemId: string) {
+    return apiRequest<
+      import('@/features/feed/types/feed.types').DayBriefHighlight
+    >(`/day-briefs/highlights/${highlightId}/items/${itemId}`, {
+      method: 'DELETE',
+      token,
+    });
   },
 
   remove(token: string, briefId: string) {

@@ -1,22 +1,33 @@
 /**
- * Header overflow menu (web thread parity) and centered report dialog.
+ * Header overflow menu (web thread parity) and report sheet.
  */
 
-import { useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import {
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { resolveFontFamily } from '@/shared/constants/fonts';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, KeyboardSheet } from '@/shared/ui';
 
 export const CHAT_REPORT_REASONS = [
-  { value: 'spam', label: 'Spam or scam' },
-  { value: 'abuse', label: 'Abuse or threats' },
+  { value: 'spam', label: 'Spam or misleading' },
+  { value: 'abuse', label: 'Abusive or hateful' },
   { value: 'harassment', label: 'Harassment' },
-  { value: 'misinformation', label: 'Misinformation' },
-  { value: 'other', label: 'Other' },
+  { value: 'nudity', label: 'Nudity or sexual content' },
+  { value: 'violence', label: 'Violence' },
+  { value: 'fake_achievement', label: 'Fake achievement' },
+  { value: 'copyright', label: 'Copyright' },
+  { value: 'other', label: 'Something else' },
 ] as const;
 
 export type ChatMenuItem = {
@@ -106,11 +117,11 @@ export type ChatReportSheetProps = {
   peerName: string;
   busy?: boolean;
   onClose: () => void;
-  onSubmit: (reason: string) => void;
+  onSubmit: (reason: string, note?: string) => void;
 };
 
 /**
- * Centered report dialog.
+ * Report reasons matching web, then block the person.
  */
 export function ChatReportSheet({
   visible,
@@ -120,38 +131,49 @@ export function ChatReportSheet({
   onSubmit,
 }: ChatReportSheetProps) {
   const theme = useTheme();
-  const [reason, setReason] = useState('abuse');
+  const [reason, setReason] = useState('harassment');
+  const [note, setNote] = useState('');
+
+  useEffect(() => {
+    if (!visible) {
+      setReason('harassment');
+      setNote('');
+    }
+  }, [visible]);
 
   return (
-    <Modal
-      animationType="fade"
-      onRequestClose={onClose}
-      statusBarTranslucent
-      transparent
+    <KeyboardSheet
+      height={0.86}
+      onRequestClose={busy ? () => undefined : onClose}
       visible={visible}>
-      <Pressable onPress={busy ? undefined : onClose} style={styles.dialogRoot}>
-        <Pressable
-          onPress={(event) => event.stopPropagation()}
-          style={[
-            styles.dialog,
-            {
-              backgroundColor: theme.colors.background,
-              borderColor: theme.colors.border,
-            },
-          ]}>
-          <AppText style={styles.dialogTitle} variant="subtitle" weight="bold">
-            Report {peerName}?
-          </AppText>
-          <AppText color="secondary" style={styles.dialogCopy} variant="caption">
-            Choose a reason. They will also be blocked from messaging you.
-          </AppText>
+      <View style={styles.reportSheet}>
+        <AppText variant="subtitle" weight="bold">
+          Report {peerName}?
+        </AppText>
+        <AppText color="secondary" variant="caption">
+          Only the BIGB team sees who reported it. They will also be blocked from messaging you.
+        </AppText>
+        <ScrollView
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+          style={styles.reasonScroll}>
           {CHAT_REPORT_REASONS.map((item) => {
             const selected = reason === item.value;
             return (
               <Pressable
+                accessibilityRole="radio"
+                accessibilityState={{ selected }}
                 key={item.value}
                 onPress={() => setReason(item.value)}
-                style={styles.reasonRow}>
+                style={[
+                  styles.reasonCard,
+                  {
+                    borderColor: selected ? theme.colors.primary : theme.colors.border,
+                    backgroundColor: selected
+                      ? theme.colors.primaryMuted
+                      : theme.colors.background,
+                  },
+                ]}>
                 <View
                   style={[
                     styles.radio,
@@ -163,27 +185,64 @@ export function ChatReportSheet({
                     />
                   ) : null}
                 </View>
-                <AppText variant="body" weight={selected ? 'semibold' : 'regular'}>
+                <AppText
+                  style={styles.reasonLabel}
+                  variant="body"
+                  weight={selected ? 'semibold' : 'regular'}>
                   {item.label}
                 </AppText>
               </Pressable>
             );
           })}
-          <View style={styles.dialogActions}>
-            <Pressable disabled={busy} onPress={onClose} style={styles.dialogBtn}>
-              <AppText color="muted" weight="semibold">
-                Cancel
-              </AppText>
-            </Pressable>
-            <Pressable disabled={busy} onPress={() => onSubmit(reason)} style={styles.dialogBtn}>
-              <AppText style={{ color: theme.colors.danger }} weight="semibold">
-                {busy ? 'Please wait…' : 'Report'}
-              </AppText>
-            </Pressable>
-          </View>
-        </Pressable>
-      </Pressable>
-    </Modal>
+          <TextInput
+            accessibilityLabel="Optional report note"
+            multiline
+            onChangeText={(value) => setNote(value.slice(0, 500))}
+            placeholder="Anything else we should know? (optional)"
+            placeholderTextColor={theme.colors.textMuted}
+            style={[
+              styles.note,
+              {
+                color: theme.colors.text,
+                borderColor: theme.colors.border,
+                backgroundColor: theme.colors.surface,
+                fontFamily: resolveFontFamily('regular'),
+              },
+            ]}
+            textAlignVertical="top"
+            value={note}
+          />
+        </ScrollView>
+        <View style={styles.dialogActions}>
+          <Pressable
+            disabled={busy}
+            onPress={onClose}
+            style={({ pressed }) => [
+              styles.secondaryBtn,
+              {
+                borderColor: theme.colors.border,
+                opacity: pressed ? 0.88 : 1,
+              },
+            ]}>
+            <AppText weight="semibold">Cancel</AppText>
+          </Pressable>
+          <Pressable
+            disabled={busy}
+            onPress={() => onSubmit(reason, note.trim() || undefined)}
+            style={({ pressed }) => [
+              styles.dangerBtn,
+              {
+                backgroundColor: theme.colors.danger,
+                opacity: busy || pressed ? 0.88 : 1,
+              },
+            ]}>
+            <AppText color="inverse" weight="semibold">
+              {busy ? 'Sending…' : 'Send report'}
+            </AppText>
+          </Pressable>
+        </View>
+      </View>
+    </KeyboardSheet>
   );
 }
 
@@ -224,30 +283,29 @@ const styles = StyleSheet.create({
     marginVertical: vs(4),
     marginHorizontal: s(12),
   },
-  dialogRoot: {
+  reportSheet: {
     flex: 1,
-    justifyContent: 'center',
-    paddingHorizontal: s(28),
-    backgroundColor: 'rgba(13,30,52,0.45)',
+    minHeight: 0,
+    gap: vs(8),
   },
-  dialog: {
-    borderRadius: ms(16),
-    borderWidth: 1,
-    paddingHorizontal: s(18),
-    paddingTop: vs(18),
-    paddingBottom: vs(10),
+  reasonScroll: {
+    flex: 1,
+    minHeight: 0,
   },
-  dialogTitle: {
-    marginBottom: vs(6),
-  },
-  dialogCopy: {
-    marginBottom: vs(12),
-  },
-  reasonRow: {
+  reasonCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(10),
-    paddingVertical: vs(8),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: ms(14),
+    paddingHorizontal: s(12),
+    paddingVertical: vs(10),
+    marginBottom: vs(8),
+    minHeight: ms(44),
+  },
+  reasonLabel: {
+    flex: 1,
+    minWidth: 0,
   },
   radio: {
     width: ms(18),
@@ -256,20 +314,42 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     alignItems: 'center',
     justifyContent: 'center',
+    flexShrink: 0,
   },
   radioDot: {
     width: ms(8),
     height: ms(8),
     borderRadius: ms(4),
   },
+  note: {
+    minHeight: vs(84),
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: ms(14),
+    paddingHorizontal: s(12),
+    paddingVertical: vs(10),
+    fontSize: fontSize(14),
+    marginBottom: vs(8),
+  },
   dialogActions: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'flex-end',
-    gap: s(16),
-    marginTop: vs(10),
+    gap: s(8),
+    paddingTop: vs(4),
   },
-  dialogBtn: {
-    paddingVertical: vs(10),
-    paddingHorizontal: s(4),
+  secondaryBtn: {
+    minHeight: ms(44),
+    borderRadius: ms(14),
+    borderWidth: 1,
+    paddingHorizontal: s(16),
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dangerBtn: {
+    minHeight: ms(44),
+    borderRadius: ms(14),
+    paddingHorizontal: s(16),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
