@@ -1,27 +1,42 @@
 /**
  * Full-screen photo and video viewer.
+ * Photos support pinch zoom, double-tap zoom, and swipe-to-close.
  * Video uses our own controls — not the system player bar.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   ActivityIndicator,
-  Animated,
   Image,
   Modal,
   Pressable,
-  ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
 } from 'react-native';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import {
+  GestureDetector,
+  GestureHandlerRootView,
+  ScrollView,
+  usePanGesture,
+  usePinchGesture,
+  useSimultaneousGestures,
+  useTapGesture,
+} from 'react-native-gesture-handler';
+import Animated, {
+  runOnJS,
+  useAnimatedStyle,
+  useSharedValue,
+  withSpring,
+  withTiming,
+  type SharedValue,
+} from 'react-native-reanimated';
 import { BadgeCheck, Pause, Play, Volume2, VolumeX, X } from 'lucide-react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Video, { type OnLoadData, type OnProgressData, type VideoRef } from 'react-native-video';
 
 import { ms, s, vs } from '@/shared/lib/responsive';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarFace } from '@/shared/ui';
 
 export type FeedMediaPost = {
   name: string;
@@ -46,11 +61,22 @@ export type FeedMediaViewerProps = {
   onClose: () => void;
 };
 
+const MIN_SCALE = 1;
+const MAX_SCALE = 4;
+const DOUBLE_TAP_SCALE = 2.5;
+const DISMISS_DISTANCE = 112;
+const DISMISS_VELOCITY = 900;
+
 function clock(seconds: number): string {
   const safe = Math.max(0, Math.floor(seconds || 0));
   const minutes = Math.floor(safe / 60);
   const rest = safe % 60;
   return `${minutes}:${String(rest).padStart(2, '0')}`;
+}
+
+function clamp(value: number, min: number, max: number) {
+  'worklet';
+  return Math.min(max, Math.max(min, value));
 }
 
 export function FeedMediaViewer({
@@ -66,13 +92,34 @@ export function FeedMediaViewer({
   const { width, height } = useWindowDimensions();
   const [frame, setFrame] = useState({ width, height });
   const [index, setIndex] = useState(initialIndex);
+  const [zoomed, setZoomed] = useState(false);
   const start = Math.min(Math.max(initialIndex, 0), Math.max(uris.length - 1, 0));
+  const dismissY = useSharedValue(0);
+  const chromeHidden = useSharedValue(0);
 
   useEffect(() => {
     if (visible) {
       setIndex(start);
+      setZoomed(false);
+      dismissY.value = 0;
+      chromeHidden.value = 0;
     }
-  }, [start, visible]);
+  }, [chromeHidden, dismissY, start, visible]);
+
+  const backdropStyle = useAnimatedStyle(() => {
+    const progress = Math.min(1, Math.abs(dismissY.value) / 280);
+    return { opacity: 1 - progress * 0.78 };
+  });
+  const stageStyle = useAnimatedStyle(() => {
+    const shrink = Math.min(0.08, Math.abs(dismissY.value) / 1400);
+    return {
+      transform: [{ translateY: dismissY.value }, { scale: 1 - shrink }],
+    };
+  });
+  const chromeStyle = useAnimatedStyle(() => {
+    const fade = Math.min(1, Math.abs(dismissY.value) / 72);
+    return { opacity: chromeHidden.value ? 0 : 1 - fade };
+  });
 
   return (
     <Modal
@@ -83,7 +130,8 @@ export function FeedMediaViewer({
       transparent
       visible={visible}>
       <GestureHandlerRootView style={styles.root}>
-        <View
+        <Animated.View pointerEvents="none" style={[styles.backdrop, backdropStyle]} />
+        <Animated.View
           onLayout={(event) => {
             const nextWidth = Math.round(event.nativeEvent.layout.width);
             const nextHeight = Math.round(event.nativeEvent.layout.height);
@@ -93,7 +141,7 @@ export function FeedMediaViewer({
                 : { width: nextWidth, height: nextHeight },
             );
           }}
-          style={styles.media}>
+          style={[styles.media, stageStyle]}>
           {videoUri ? (
             <ViewerVideo uri={videoUri} />
           ) : (
@@ -104,14 +152,21 @@ export function FeedMediaViewer({
               onMomentumScrollEnd={(event) => {
                 const next = Math.round(event.nativeEvent.contentOffset.x / width);
                 setIndex(Math.min(uris.length - 1, Math.max(0, next)));
+                setZoomed(false);
+                dismissY.value = 0;
               }}
               pagingEnabled
+              scrollEnabled={!zoomed && uris.length > 1}
               showsHorizontalScrollIndicator={false}>
               {uris.map((uri, slide) => (
                 <ZoomPhoto
                   active={slide === index}
+                  chromeHidden={chromeHidden}
+                  dismissY={dismissY}
                   height={frame.height || height}
-                  key={uri}
+                  key={`${uri}-${slide}`}
+                  onClose={onClose}
+                  onZoomChange={setZoomed}
                   uri={uri}
                   width={frame.width || width}
                 />
@@ -121,15 +176,15 @@ export function FeedMediaViewer({
           {uris.length > 1 && !videoUri ? (
             <View pointerEvents="none" style={styles.dots}>
               {uris.map((uri, dot) => (
-                <View key={uri} style={[styles.dot, dot === index ? styles.dotOn : null]} />
+                <View key={`${uri}-${dot}`} style={[styles.dot, dot === index ? styles.dotOn : null]} />
               ))}
             </View>
           ) : null}
-        </View>
+        </Animated.View>
 
         {post ? <PostDetails post={post} /> : null}
 
-        <View style={[styles.topBar, { top: insets.top + vs(8) }]}>
+        <Animated.View style={[styles.topBar, { top: insets.top + vs(8) }, chromeStyle]}>
           <IconButton label="Close" onPress={onClose}>
             <X color="#FFFFFF" size={ms(18)} strokeWidth={2.4} />
           </IconButton>
@@ -139,15 +194,9 @@ export function FeedMediaViewer({
               disabled={!onAuthorPress}
               onPress={onAuthorPress}
               style={styles.authorHit}>
-              {post.avatarUri ? (
-                <Image source={{ uri: post.avatarUri }} style={styles.avatar} />
-              ) : (
-                <View style={[styles.avatar, { backgroundColor: post.avatarColor }]}>
-                  <AppText color="inverse" variant="caption" weight="bold">
-                    {post.initials}
-                  </AppText>
-                </View>
-              )}
+              <View style={[styles.avatar, { backgroundColor: post.avatarColor }]}>
+                <AvatarFace label={post.initials} size={ms(34)} uri={post.avatarUri} />
+              </View>
               <View style={styles.authorText}>
                 <View style={styles.nameRow}>
                   <AppText numberOfLines={1} style={styles.name} weight="bold">
@@ -170,7 +219,7 @@ export function FeedMediaViewer({
               </AppText>
             </View>
           ) : null}
-        </View>
+        </Animated.View>
       </GestureHandlerRootView>
     </Modal>
   );
@@ -385,49 +434,211 @@ function ZoomPhoto({
   width,
   height,
   active,
+  chromeHidden,
+  dismissY,
+  onClose,
+  onZoomChange,
 }: {
   uri: string;
   width: number;
   height: number;
   active: boolean;
+  chromeHidden: SharedValue<number>;
+  dismissY: SharedValue<number>;
+  onClose: () => void;
+  onZoomChange: (zoomed: boolean) => void;
 }) {
-  const scale = useRef(new Animated.Value(1)).current;
-  const zoomed = useRef(false);
-  const lastTap = useRef(0);
+  const scale = useSharedValue(1);
+  const savedScale = useSharedValue(1);
+  const translateX = useSharedValue(0);
+  const translateY = useSharedValue(0);
+  const savedX = useSharedValue(0);
+  const savedY = useSharedValue(0);
+  const live = useSharedValue(active);
+  const zoomed = useSharedValue(false);
+  const canPan = useSharedValue(false);
+  const canDismiss = useSharedValue(active);
 
-  useEffect(() => {
-    if (!active && zoomed.current) {
-      zoomed.current = false;
-      scale.setValue(1);
-    }
-  }, [active, scale]);
-
-  const onPress = () => {
-    const now = Date.now();
-    if (now - lastTap.current > 280) {
-      lastTap.current = now;
-      return;
-    }
-    lastTap.current = 0;
-    const next = zoomed.current ? 1 : 2.4;
-    zoomed.current = next !== 1;
-    Animated.spring(scale, { toValue: next, useNativeDriver: true, friction: 7 }).start();
+  const resetPhoto = () => {
+    scale.value = 1;
+    savedScale.value = 1;
+    translateX.value = 0;
+    translateY.value = 0;
+    savedX.value = 0;
+    savedY.value = 0;
+    dismissY.value = 0;
+    chromeHidden.value = 0;
+    zoomed.value = false;
+    canPan.value = false;
+    canDismiss.value = live.value;
+    onZoomChange(false);
   };
 
+  useEffect(() => {
+    live.value = active;
+    canPan.value = active && zoomed.value;
+    canDismiss.value = active && !zoomed.value;
+    if (!active) {
+      resetPhoto();
+    }
+    // resetPhoto closes over shared values that stay stable for this slide.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
+  const pinch = usePinchGesture({
+    enabled: live,
+    onActivate: () => {
+      'worklet';
+      savedScale.value = scale.value;
+      dismissY.value = 0;
+    },
+    onUpdate: (event) => {
+      'worklet';
+      scale.value = clamp(savedScale.value * event.scale, MIN_SCALE, MAX_SCALE);
+    },
+    onDeactivate: () => {
+      'worklet';
+      if (scale.value <= 1.04) {
+        scale.value = withSpring(1);
+        translateX.value = withSpring(0);
+        translateY.value = withSpring(0);
+        savedScale.value = 1;
+        savedX.value = 0;
+        savedY.value = 0;
+        zoomed.value = false;
+        canPan.value = false;
+        canDismiss.value = live.value;
+        runOnJS(onZoomChange)(false);
+        return;
+      }
+      savedScale.value = scale.value;
+      const maxX = ((scale.value - 1) * width) / 2;
+      const maxY = ((scale.value - 1) * height) / 2;
+      translateX.value = withSpring(clamp(translateX.value, -maxX, maxX));
+      translateY.value = withSpring(clamp(translateY.value, -maxY, maxY));
+      savedX.value = translateX.value;
+      savedY.value = translateY.value;
+      zoomed.value = true;
+      canPan.value = live.value;
+      canDismiss.value = false;
+      runOnJS(onZoomChange)(true);
+    },
+  });
+
+  const doubleTap = useTapGesture({
+    enabled: live,
+    numberOfTaps: 2,
+    maxDelay: 260,
+    maxDistance: 18,
+    onActivate: () => {
+      'worklet';
+      dismissY.value = 0;
+      if (scale.value > 1.05) {
+        scale.value = withSpring(1);
+        translateX.value = withSpring(0);
+        translateY.value = withSpring(0);
+        savedScale.value = 1;
+        savedX.value = 0;
+        savedY.value = 0;
+        zoomed.value = false;
+        canPan.value = false;
+        canDismiss.value = live.value;
+        runOnJS(onZoomChange)(false);
+        return;
+      }
+      scale.value = withSpring(DOUBLE_TAP_SCALE);
+      savedScale.value = DOUBLE_TAP_SCALE;
+      zoomed.value = true;
+      canPan.value = live.value;
+      canDismiss.value = false;
+      runOnJS(onZoomChange)(true);
+    },
+  });
+
+  const movePan = usePanGesture({
+    enabled: canPan,
+    maxPointers: 1,
+    minDistance: 4,
+    onActivate: () => {
+      'worklet';
+      savedX.value = translateX.value;
+      savedY.value = translateY.value;
+    },
+    onUpdate: (event) => {
+      'worklet';
+      const maxX = Math.max(0, ((scale.value - 1) * width) / 2);
+      const maxY = Math.max(0, ((scale.value - 1) * height) / 2);
+      translateX.value = clamp(savedX.value + event.translationX, -maxX, maxX);
+      translateY.value = clamp(savedY.value + event.translationY, -maxY, maxY);
+    },
+    onDeactivate: () => {
+      'worklet';
+      savedX.value = translateX.value;
+      savedY.value = translateY.value;
+    },
+  });
+
+  const dismissPan = usePanGesture({
+    enabled: canDismiss,
+    maxPointers: 1,
+    activeOffsetY: [-16, 16],
+    failOffsetX: [-18, 18],
+    onUpdate: (event) => {
+      'worklet';
+      dismissY.value = event.translationY;
+    },
+    onDeactivate: (event) => {
+      'worklet';
+      const shouldClose =
+        Math.abs(dismissY.value) > DISMISS_DISTANCE || Math.abs(event.velocityY) > DISMISS_VELOCITY;
+      if (!shouldClose) {
+        chromeHidden.value = 0;
+        dismissY.value = withSpring(0, { damping: 18, stiffness: 220 });
+        return;
+      }
+      chromeHidden.value = 1;
+      const direction = dismissY.value >= 0 ? 1 : -1;
+      dismissY.value = withTiming(direction * height, { duration: 140 }, (finished) => {
+        if (finished) {
+          runOnJS(onClose)();
+        }
+      });
+    },
+  });
+
+  const composed = useSimultaneousGestures(pinch, doubleTap, movePan, dismissPan);
+
+  const photoStyle = useAnimatedStyle(() => ({
+    transform: [
+      { translateX: translateX.value },
+      { translateY: translateY.value },
+      { scale: scale.value },
+    ],
+  }));
+
   return (
-    <Pressable onPress={onPress} style={[styles.slide, { width, height }]}>
-      <Animated.Image
-        resizeMode="contain"
-        source={{ uri }}
-        style={{ width, height: height * 0.82, transform: [{ scale }] }}
-      />
-    </Pressable>
+    <GestureDetector gesture={composed}>
+      <Animated.View
+        accessibilityLabel="Photo"
+        accessibilityRole="image"
+        style={[styles.slide, { width, height }]}>
+        <Animated.Image
+          resizeMode="contain"
+          source={{ uri }}
+          style={[{ width, height }, photoStyle]}
+        />
+      </Animated.View>
+    </GestureDetector>
   );
 }
 
 const styles = StyleSheet.create({
   root: {
     flex: 1,
+    backgroundColor: 'transparent',
+  },
+  backdrop: {
+    ...StyleSheet.absoluteFill,
     backgroundColor: '#000000',
   },
   stage: {
@@ -507,9 +718,9 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
   },
   iconBtn: {
-    width: ms(36),
-    height: ms(36),
-    borderRadius: ms(18),
+    width: ms(44),
+    height: ms(44),
+    borderRadius: ms(22),
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: 'rgba(0,0,0,0.45)',
@@ -526,6 +737,7 @@ const styles = StyleSheet.create({
   slide: {
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   dots: {
     position: 'absolute',

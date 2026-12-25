@@ -9,6 +9,9 @@ export const StorageKeys = {
   PERMISSIONS: 'bigb.permissions',
   ONBOARDING_COMPLETE: 'bigb.onboarding.complete',
   DEVICE_ID: 'bigb.device.id',
+  LAST_OPENED_COURSE: 'bigb.learn.lastOpenedCourse',
+  ONBOARDING_NUDGE: 'bigb.onboarding.nudge',
+  SEARCH_RECENT: 'bigb.search.recent',
 } as const;
 
 export type StorageKey = (typeof StorageKeys)[keyof typeof StorageKeys];

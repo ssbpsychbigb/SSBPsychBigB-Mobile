@@ -131,5 +131,34 @@ export function toFeedCardPost(post: FeedPost): FeedPreviewPost {
     sharesLabel: formatCount(post.stats.shares),
     tab: ['forYou'],
     followingAuthor: Boolean(post.viewerState?.followingAuthor),
+    type: post.type,
+    poll: post.poll
+      ? {
+          ...post.poll,
+          totalVotes:
+            post.poll.totalVotes ??
+            post.poll.options.reduce((sum, option) => sum + (option.votes || 0), 0),
+        }
+      : null,
+    pollOptionId: post.viewerState?.pollOptionId ?? null,
+    question: post.question ?? null,
+    achievement: post.achievement ?? null,
+    reshareFrom: post.reshareFrom
+      ? {
+          unavailable: Boolean(post.reshareFrom.unavailable),
+          authorName: post.reshareFrom.author?.fullName?.trim() || 'a member',
+          body: post.reshareFrom.content || '',
+          imageUris: (post.reshareFrom.media || [])
+            .filter((item) => item.mediaType === 'image')
+            .map((item) => resolveUploadUrl(item.url) || resolveUploadUrl(item.thumbnail))
+            .filter((uri): uri is string => Boolean(uri)),
+          videoUri:
+            resolveUploadUrl(
+              post.reshareFrom.media?.find((item) => item.mediaType === 'video')?.url,
+            ) || undefined,
+        }
+      : post.reshareOfId
+        ? { unavailable: true }
+        : null,
   };
 }

@@ -3,7 +3,7 @@
  */
 
 import { useEffect, useMemo, useState } from 'react';
-import { NavigationContainer, DefaultTheme, DarkTheme, useNavigationContainerRef } from '@react-navigation/native';
+import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { View, StyleSheet } from 'react-native';
@@ -25,15 +25,26 @@ import {
 } from '@/features/auth';
 import { getPostAuthDestination } from '@/features/auth/lib/auth-routing';
 import { shouldShowLaunchSplash } from '@/features/auth/lib/auth-entry';
-import { HomeScreen } from '@/features/home';
+import { HomeScreen, showsStudentMySpace } from '@/features/home';
+import {
+  InstituteCoursesScreen,
+  InstituteRevenueScreen,
+  InstituteSettingsScreen,
+  InstituteStudentsScreen,
+  InstituteTeamScreen,
+} from '@/features/institute';
 import { BookmarkScreen } from '@/features/bookmark';
 import { PostDetailScreen } from '@/features/feed';
+import { HashtagFeedScreen } from '@/features/feed/screens/HashtagFeedScreen';
 import { SearchScreen } from '@/features/feed/screens/SearchScreen';
+import { DraftsScreen } from '@/features/feed/screens/DraftsScreen';
+import { TrashScreen } from '@/features/feed/screens/TrashScreen';
 import { MessageScreen, ChatThreadScreen } from '@/features/message';
 import { NetworkScreen } from '@/features/network';
 import { NotificationsScreen } from '@/features/notifications';
 import { MemberProfileScreen, MemberNetworkScreen } from '@/features/profile';
 import { EditProfileScreen } from '@/features/profile/screens/EditProfileScreen';
+import { YourProfilesScreen } from '@/features/profile/screens/YourProfilesScreen';
 import { ClubHomeScreen, CreateCommunityScreen } from '@/features/community';
 import {
   AssessmentAttemptScreen,
@@ -50,11 +61,23 @@ import {
   CourseCheckoutScreen,
   CourseDetailScreen,
   CourseWishlistScreen,
+  LearnScreen,
   LearningPathDetailScreen,
   LessonPlayerScreen,
   MyCertificatesScreen,
 } from '@/features/learn';
+import { NewsArticleScreen, NewsHubScreen } from '@/features/news';
+import { VoiceRoomScreen } from '@/features/voice';
+import {
+  StudioCourseCommsScreen,
+  StudioCourseCreateScreen,
+  StudioCourseEditScreen,
+  StudioCourseLearnersScreen,
+  StudioCourseListScreen,
+} from '@/features/studio';
+import { EducatorCollaborationsScreen } from '@/features/educator';
 import { rootLinking } from '@/app/navigation/linking';
+import { rootNavigationRef } from '@/app/navigation/root-navigation';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { useTheme } from '@/shared/theme';
 import { Spinner } from '@/shared/ui';
@@ -107,7 +130,7 @@ export function RootNavigator() {
   const accessToken = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
   const [onboardingTick, setOnboardingTick] = useState(0);
-  const navigationRef = useNavigationContainerRef<RootStackParamList>();
+  const navigationRef = rootNavigationRef;
 
   const destination = useMemo(() => {
     void onboardingTick;
@@ -215,6 +238,21 @@ export function RootNavigator() {
               <Stack.Screen component={AppLaunchSplash} name="Splash" />
               <Stack.Screen component={AppNavigator} name="App" />
               <Stack.Screen component={BookmarkScreen} name="Bookmarks" />
+              <Stack.Screen component={DraftsScreen} name="Drafts" />
+              <Stack.Screen component={TrashScreen} name="Trash" />
+              <Stack.Screen name="Onboarding">
+                {({ navigation }) => (
+                  <OnboardingScreen
+                    onComplete={() => {
+                      setOnboardingTick((value) => value + 1);
+                      if (navigation.canGoBack()) {
+                        navigation.goBack();
+                      }
+                    }}
+                  />
+                )}
+              </Stack.Screen>
+              <Stack.Screen component={HashtagFeedScreen} name="HashtagFeed" />
               <Stack.Screen component={NetworkScreen} name="Network" />
               <Stack.Screen component={MessageScreen} name="Messages" />
               <Stack.Screen component={ChatThreadScreen} name="ChatThread" />
@@ -229,6 +267,11 @@ export function RootNavigator() {
               <Stack.Screen component={SearchScreen} name="Search" />
               <Stack.Screen component={ClubHomeScreen} name="ClubHome" />
               <Stack.Screen component={CreateCommunityScreen} name="CreateCommunity" />
+              <Stack.Screen
+                component={VoiceRoomScreen}
+                name="VoiceRoom"
+                options={{ headerShown: false }}
+              />
               <Stack.Screen component={CourseDetailScreen} name="CourseDetail" />
               <Stack.Screen component={CourseCheckoutScreen} name="CourseCheckout" />
               <Stack.Screen component={LessonPlayerScreen} name="LessonPlayer" />
@@ -275,12 +318,57 @@ export function RootNavigator() {
                 name="CertificateVerify"
               />
               <Stack.Screen
-                component={HomeScreen}
-                name="Workspace"
+                component={InstituteTeamScreen}
+                name="InstituteTeam"
+              />
+              <Stack.Screen
+                component={InstituteCoursesScreen}
+                name="InstituteCourses"
+              />
+              <Stack.Screen
+                component={InstituteStudentsScreen}
+                name="InstituteStudents"
+              />
+              <Stack.Screen
+                component={InstituteRevenueScreen}
+                name="InstituteRevenue"
+              />
+              <Stack.Screen
+                component={InstituteSettingsScreen}
+                name="InstituteSettings"
+              />
+              <Stack.Screen
+                component={StudioCourseListScreen}
+                name="StudioCourses"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={StudioCourseCreateScreen}
+                name="StudioCourseCreate"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={StudioCourseEditScreen}
+                name="StudioCourseEdit"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={StudioCourseCommsScreen}
+                name="StudioCourseComms"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={StudioCourseLearnersScreen}
+                name="StudioCourseLearners"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={EducatorCollaborationsScreen}
+                name="EducatorCollaborations"
                 options={{
                   headerShown: true,
-                  title: 'Workspace',
-                  headerBackTitle: 'Feed',
+                  title: 'Collaborations',
+                  headerBackTitle: 'Workspace',
                   headerShadowVisible: false,
                   headerTintColor: theme.colors.text,
                   headerStyle: { backgroundColor: theme.colors.background },
@@ -289,6 +377,46 @@ export function RootNavigator() {
                     color: theme.colors.text,
                   },
                 }}
+              />
+              <Stack.Screen
+                component={YourProfilesScreen}
+                name="YourProfiles"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={HomeScreen}
+                name="Workspace"
+                options={
+                  showsStudentMySpace(user)
+                    ? { headerShown: false }
+                    : {
+                        headerShown: true,
+                        title: 'Workspace',
+                        headerBackTitle: 'Feed',
+                        headerShadowVisible: false,
+                        headerTintColor: theme.colors.text,
+                        headerStyle: { backgroundColor: theme.colors.background },
+                        headerTitleStyle: {
+                          fontFamily: resolveFontFamily('semibold'),
+                          color: theme.colors.text,
+                        },
+                      }
+                }
+              />
+              <Stack.Screen
+                component={LearnScreen}
+                name="Learn"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={NewsHubScreen}
+                name="News"
+                options={{ headerShown: false }}
+              />
+              <Stack.Screen
+                component={NewsArticleScreen}
+                name="NewsArticle"
+                options={{ headerShown: false }}
               />
               <Stack.Screen
                 component={ModalAuthNavigator}

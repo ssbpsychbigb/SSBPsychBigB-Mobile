@@ -21,15 +21,11 @@ export const rootLinking: LinkingOptions<RootStackParamList> = {
     const clean = head.replace(/\/$/, '');
     if (clean === 'assessments') {
       return {
-        routes: [
-          {
-            name: 'App',
-            state: {
-              routes: [{ name: 'myCourse', params: { hub: 'tests' } }],
-            },
-          },
-        ],
+        routes: [{ name: 'Learn', params: { hub: 'tests' } }],
       };
+    }
+    if (clean === 'workspace' || clean === 'my-space') {
+      return { routes: [{ name: 'Workspace' }] };
     }
     return defaultGetStateFromPath(path, options);
   },
@@ -38,13 +34,19 @@ export const rootLinking: LinkingOptions<RootStackParamList> = {
       App: {
         screens: {
           homepage: '',
-          myCourse: 'learn',
+          mentor: 'mentor',
+          reels: 'clips',
         },
       },
+      Learn: 'learn',
+      News: 'news',
+      NewsArticle: 'news/:slug',
       CourseDetail: 'learn/courses/:slug',
       LessonPlayer: 'learn/courses/:slug/lessons/:lessonId',
       CourseCheckout: 'learn/checkout/:slug',
       CourseWishlist: 'learn/wishlist',
+      Bookmarks: 'saved',
+      Search: 'search',
       LearningPathDetail: 'learn/paths/:pathSlug',
       MyCertificates: 'learn/certificates',
       CertificateVerify: 'certificates/verify/:code',
@@ -54,9 +56,19 @@ export const rootLinking: LinkingOptions<RootStackParamList> = {
       AssessmentLeaderboard: 'assessments/:slug/leaderboard',
       AssessmentCheckout: 'assessments/:slug/checkout',
       PostDetail: 'posts/:postId',
+      HashtagFeed: 'hashtags/:tag',
+      Trash: 'trash',
+      Drafts: 'drafts',
+      Workspace: 'my-space',
       MemberProfile: 'u/:username',
       ClubHome: 'c/:slug',
+      VoiceRoom: 'communities/live/:roomId',
+      StudioCourses: 'educator/courses',
+      StudioCourseEdit: 'educator/courses/:courseId',
+      EducatorCollaborations: 'educator/collaborations',
+      InstituteCourses: 'institute/courses',
       Notifications: 'notifications',
+      YourProfiles: 'user/profiles',
     },
   },
 };

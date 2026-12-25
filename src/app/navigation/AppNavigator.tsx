@@ -1,5 +1,6 @@
 /**
  * Authenticated app shell — native tabs so switching does not remount screens.
+ * Center FAB = AI Mentor (always one tap away).
  */
 
 import { useCallback, useLayoutEffect, useState } from 'react';
@@ -15,9 +16,9 @@ import type {
   AppTabRouteKey,
   RootStackParamList,
 } from '@/app/navigation/types';
+import { AiMentorScreen } from '@/features/ai';
 import { CommunitiesScreen } from '@/features/community';
 import { FeedScreen } from '@/features/feed';
-import { LearnScreen } from '@/features/learn';
 import { ProfileScreen } from '@/features/profile';
 import { ReelsScreen } from '@/features/reels';
 import { useTheme } from '@/shared/theme';
@@ -28,7 +29,7 @@ const Tab = createBottomTabNavigator<AppTabParamList>();
 const TAB_TITLES: Record<AppTabRouteKey, string> = {
   homepage: 'Feed',
   reels: 'Reels',
-  myCourse: 'My Course',
+  mentor: 'Mentor',
   communities: 'Community',
   profile: 'You',
 };
@@ -46,6 +47,10 @@ export function AppNavigator() {
 
   const jumpTo = useCallback(
     (key: AppTabRouteKey) => {
+      if (key === 'mentor') {
+        navigation.navigate('App', { screen: 'mentor', params: {} });
+        return;
+      }
       navigation.navigate('App', { screen: key });
     },
     [navigation],
@@ -105,6 +110,10 @@ export function AppNavigator() {
                   if (index === props.state.index) {
                     return;
                   }
+                  if (name === 'mentor') {
+                    props.navigation.navigate('mentor', {});
+                    return;
+                  }
                   props.navigation.navigate(name);
                 }}
                 navigationState={{
@@ -127,7 +136,7 @@ export function AppNavigator() {
               },
             }}
           />
-          <Tab.Screen component={LearnScreen} name="myCourse" />
+          <Tab.Screen component={AiMentorScreen} name="mentor" />
           <Tab.Screen component={CommunitiesScreen} name="communities" />
           <Tab.Screen component={ProfileScreen} name="profile" />
         </Tab.Navigator>

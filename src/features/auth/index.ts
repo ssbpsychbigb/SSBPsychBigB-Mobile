@@ -6,6 +6,7 @@ export { useLogout } from './hooks/useLogout';
 export { useOpenAuth } from './hooks/useOpenAuth';
 export { useRefreshAuthSession } from './hooks/useRefreshAuthSession';
 export { useSwitchEducatorProfile } from './hooks/useSwitchEducatorProfile';
+export { useOpenWorkspaceHome } from './hooks/useOpenWorkspaceHome';
 export { SplashScreen } from './screens/SplashScreen';
 export { WelcomeScreen } from './screens/WelcomeScreen';
 export { LoginScreen } from './screens/LoginScreen';
@@ -29,6 +30,10 @@ export {
   getPostAuthDestination,
   getActiveInstituteProfile,
   getFreelancerProfileId,
+  getPersonalHomeProfileId,
+  getWorkspaceDestination,
+  hasProfilesDesk,
+  instituteStaffRoleLabel,
   isAppAccountBlocked,
   canResubmitApplication,
   isEducatorInInstituteContext,
@@ -37,5 +42,13 @@ export {
   isInstitutePanelUser,
   isLearnerUser,
   listEnterableInstituteProfiles,
+  listWorkspaces,
   needsAspirantOnboarding,
+  resolveWorkspaceIdentity,
+} from './lib/auth-routing';
+export type {
+  WorkspaceDestination,
+  WorkspaceIdentity,
+  WorkspaceKind,
+  WorkspaceOption,
 } from './lib/auth-routing';

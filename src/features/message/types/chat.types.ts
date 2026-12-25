@@ -19,6 +19,14 @@ export type ConversationType = 'dm' | 'group';
 
 export type MessageAuthor = 'them' | 'you';
 
+export type MessageBrief = {
+  id: string;
+  caption?: string;
+  posterUrl?: string;
+  authorName?: string;
+  authorUsername?: string;
+};
+
 export type MessageAttachment = {
   kind: 'image' | 'file' | 'gif';
   name: string;
@@ -41,6 +49,7 @@ export type ThreadMessage = {
   editedAt?: string | null;
   status?: 'sending' | 'sent' | 'failed' | 'deleted';
   attachment?: MessageAttachment;
+  brief?: MessageBrief;
 };
 
 export type ChatPeer = {

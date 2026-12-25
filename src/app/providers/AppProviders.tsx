@@ -16,6 +16,7 @@ import { AppErrorBoundary } from '@/shared/errors';
 import { ThemeProvider } from '@/shared/theme';
 import { AppToastHost } from '@/shared/ui/toast';
 import { LogoutConfirmGate } from '@/features/auth/components/LogoutConfirmGate';
+import { PostShareProvider } from '@/features/feed/components/PostShareProvider';
 import { ChatRealtimeBridge } from '@/features/message/components/ChatRealtimeBridge';
 
 export type AppProvidersProps = {
@@ -47,10 +48,12 @@ export function AppProviders({ children }: AppProvidersProps) {
       <SafeAreaProvider initialMetrics={initialWindowMetrics}>
         <QueryClientProvider client={queryClient}>
           <ThemeProvider>
-            <AppErrorBoundary>{children}</AppErrorBoundary>
-            <ChatRealtimeBridge />
-            <LogoutConfirmGate />
-            <AppToastHost />
+            <PostShareProvider>
+              <AppErrorBoundary>{children}</AppErrorBoundary>
+              <ChatRealtimeBridge />
+              <LogoutConfirmGate />
+              <AppToastHost />
+            </PostShareProvider>
           </ThemeProvider>
         </QueryClientProvider>
       </SafeAreaProvider>

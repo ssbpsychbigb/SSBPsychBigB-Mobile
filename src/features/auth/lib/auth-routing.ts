@@ -6,7 +6,10 @@ import type {
   AuthUser,
   EducatorProfileSummary,
 } from '@/features/auth/types/auth.types';
-import { isOnboardingComplete } from '@/features/auth/lib/onboarding-storage';
+import {
+  isOnboardingComplete,
+  isServerOnboardingDone,
+} from '@/features/auth/lib/onboarding-storage';
 
 const BLOCKED_STATUSES = new Set(['suspended', 'banned', 'deleted']);
 
@@ -51,15 +54,28 @@ export function isAppAccountBlocked(
 export function getActiveInstituteProfile(
   user: AuthUser | null | undefined,
 ) {
-  if (!user?.activeProfile) {
+  if (!user) {
     return null;
   }
 
   if (
-    user.activeProfile.type === 'institute' &&
+    user.activeProfile?.type === 'institute' &&
     ENTERABLE_INSTITUTE_PROFILE_STATUSES.has(user.activeProfile.status)
   ) {
     return user.activeProfile;
+  }
+
+  // * Switch responses can omit the nested activeProfile for a moment.
+  // * Fall back to the matching enterable membership by activeProfileId.
+  if (!user.activeProfile && user.activeProfileId && user.profiles?.length) {
+    return (
+      user.profiles.find(
+        (row) =>
+          row.id === user.activeProfileId &&
+          row.type === 'institute' &&
+          ENTERABLE_INSTITUTE_PROFILE_STATUSES.has(row.status),
+      ) || null
+    );
   }
 
   return null;
@@ -78,8 +94,211 @@ export function listEnterableInstituteProfiles(
   return user.profiles.filter(
     (row) =>
       row.type === 'institute' &&
+      Boolean(row.instituteId) &&
       ENTERABLE_INSTITUTE_PROFILE_STATUSES.has(row.status),
   );
+}
+
+/**
+ * Personal home profile id — learner personal or educator freelancer brand.
+ */
+export function getPersonalHomeProfileId(
+  user: AuthUser | null | undefined,
+): string | null {
+  if (!user?.profiles?.length) {
+    return null;
+  }
+
+  return (
+    user.profiles.find(
+      (row) => row.type === 'personal' && row.status === 'active',
+    )?.id ||
+    user.profiles.find(
+      (row) => row.type === 'freelancer' && row.status === 'active',
+    )?.id ||
+    null
+  );
+}
+
+export type WorkspaceKind = 'personal' | 'institute';
+
+export type WorkspaceIdentity = {
+  kind: WorkspaceKind;
+  name: string;
+  photoPath?: string;
+  subtitle: string;
+};
+
+export type WorkspaceOption = {
+  id: string;
+  kind: WorkspaceKind;
+  label: string;
+  detail: string;
+  photoPath?: string;
+  active: boolean;
+};
+
+export type WorkspaceDestination = 'institute' | 'educator' | 'feed';
+
+/**
+ * Staff role line for an institute membership.
+ */
+export function instituteStaffRoleLabel(
+  profile: Pick<EducatorProfileSummary, 'customRoleName' | 'staffRole'>,
+): string {
+  const custom = profile.customRoleName?.trim();
+  if (custom) {
+    return custom;
+  }
+  if (profile.staffRole === 'institute_admin') {
+    return 'Institute Admin';
+  }
+  if (profile.staffRole === 'educator') {
+    return 'Educator';
+  }
+  return 'Team member';
+}
+
+/**
+ * Name + avatar for the chrome of the *active* workspace (no mixing).
+ */
+export function resolveWorkspaceIdentity(
+  user: AuthUser | null | undefined,
+): WorkspaceIdentity {
+  if (!user) {
+    return { kind: 'personal', name: 'Account', subtitle: '' };
+  }
+
+  if (isInstituteOwnerUser(user)) {
+    return {
+      kind: 'institute',
+      name: user.instituteName?.trim() || user.fullName?.trim() || 'Institute',
+      photoPath: user.instituteLogoPath || user.profilePhotoPath,
+      subtitle: user.username ? `@${user.username}` : 'Institute workspace',
+    };
+  }
+
+  const inst = getActiveInstituteProfile(user);
+  if (inst) {
+    return {
+      kind: 'institute',
+      name:
+        inst.instituteName?.trim() ||
+        user.instituteName?.trim() ||
+        user.fullName?.trim() ||
+        'Institute',
+      photoPath: inst.instituteLogoPath || user.instituteLogoPath,
+      subtitle: 'Institute workspace',
+    };
+  }
+
+  return {
+    kind: 'personal',
+    name: user.fullName?.trim() || 'Account',
+    photoPath: user.profilePhotoPath || user.officerPhotoPath,
+    subtitle: user.username ? `@${user.username}` : 'Personal workspace',
+  };
+}
+
+/**
+ * Switchable workspaces for accounts with a personal profile + institute collabs.
+ * Hidden in the UI when fewer than two rows.
+ */
+export function listWorkspaces(
+  user: AuthUser | null | undefined,
+): WorkspaceOption[] {
+  if (!user) {
+    return [];
+  }
+
+  const activeInstitute = getActiveInstituteProfile(user);
+  const activeId = user.activeProfileId || '';
+  const personalId = getPersonalHomeProfileId(user);
+  const rows: WorkspaceOption[] = [];
+
+  if (personalId) {
+    rows.push({
+      id: personalId,
+      kind: 'personal',
+      label: user.fullName?.trim() || 'You',
+      detail:
+        user.role === 'educator'
+          ? 'Personal educator workspace'
+          : 'Personal workspace',
+      photoPath: user.profilePhotoPath || user.officerPhotoPath,
+      active: !activeInstitute,
+    });
+  }
+
+  for (const inst of listEnterableInstituteProfiles(user)) {
+    const role = instituteStaffRoleLabel(inst);
+    rows.push({
+      id: inst.id,
+      kind: 'institute',
+      label: inst.instituteName?.trim() || 'Institute',
+      detail:
+        inst.customRoleName?.trim()
+          ? `${inst.customRoleName.trim()} workspace`
+          : inst.staffRole === 'institute_admin'
+            ? 'Admin workspace'
+            : `${role} workspace`,
+      photoPath: inst.instituteLogoPath,
+      active: activeId === inst.id,
+    });
+  }
+
+  return rows;
+}
+
+/**
+ * Where to send the user after a profile/workspace switch.
+ * Institute context opens institute home. Personal opens the feed, or the
+ * educator home for a freelancer brand — matching web destinations.
+ */
+export function getWorkspaceDestination(
+  user: AuthUser | null | undefined,
+): WorkspaceDestination {
+  if (!user) {
+    return 'feed';
+  }
+
+  if (
+    getActiveInstituteProfile(user) ||
+    isInstituteOwnerUser(user) ||
+    (user.role === 'educator' && Boolean(user.instituteId))
+  ) {
+    return 'institute';
+  }
+
+  if (isFreelancerEducator(user)) {
+    return 'educator';
+  }
+
+  return 'feed';
+}
+
+/**
+ * True when the account should see Your profiles: a hire invite or a live
+ * institute staff profile beside the personal identity.
+ */
+export function hasProfilesDesk(user: AuthUser | null | undefined): boolean {
+  if (!user) {
+    return false;
+  }
+
+  const profiles = user.profiles || [];
+  const hasInvite = profiles.some(
+    (row) => row.type === 'institute' && row.status === 'invited',
+  );
+  const hasLiveInstitute = profiles.some(
+    (row) =>
+      row.type === 'institute' &&
+      row.status !== 'invited' &&
+      row.status !== 'deleted' &&
+      row.status !== 'ended',
+  );
+
+  return hasInvite || hasLiveInstitute || listWorkspaces(user).length >= 2;
 }
 
 /**
@@ -186,6 +405,7 @@ export function canResubmitApplication(
 
 /**
  * Active aspirants need guided onboarding once after first login.
+ * Prefers server `onboarding.status`; falls back to local MMKV for older installs.
  */
 export function needsAspirantOnboarding(
   user: AuthUser | null | undefined,
@@ -194,7 +414,16 @@ export function needsAspirantOnboarding(
     return false;
   }
 
-  return !isOnboardingComplete(user.id);
+  if (isServerOnboardingDone(user)) {
+    return false;
+  }
+
+  // * Older clients finished only on-device — keep them in the app.
+  if (isOnboardingComplete(user.id)) {
+    return false;
+  }
+
+  return true;
 }
 
 /**

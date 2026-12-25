@@ -2,6 +2,7 @@
  * Filter chips + time sections for the notifications inbox.
  */
 
+import { isApplicationNotification } from '@/features/notifications/lib/notification-display';
 import type {
   AppNotification,
   NotificationKind,
@@ -10,6 +11,7 @@ import type {
 export type NotificationFilter =
   | 'all'
   | 'unread'
+  | 'applications'
   | 'comments'
   | 'likes'
   | 'follows'
@@ -19,6 +21,7 @@ export type NotificationFilter =
 export const NOTIFICATION_FILTERS: { key: NotificationFilter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'unread', label: 'Unread' },
+  { key: 'applications', label: 'Applications' },
   { key: 'comments', label: 'Comments' },
   { key: 'likes', label: 'Likes' },
   { key: 'follows', label: 'Follows' },
@@ -39,6 +42,9 @@ export function matchesFilter(item: AppNotification, filter: NotificationFilter)
   }
   if (filter === 'unread') {
     return item.unread;
+  }
+  if (filter === 'applications') {
+    return isApplicationNotification(item);
   }
   if (filter === 'community') {
     return item.category === 'community';

@@ -2,7 +2,7 @@
  * Network person card — elevated profile tile with follow state.
  */
 
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { BadgeCheck, Users } from 'lucide-react-native';
 
 import {
@@ -12,7 +12,7 @@ import {
 import { followCtaLabel } from '@/features/network/lib/network-display';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarFace } from '@/shared/ui';
 
 export type NetworkPersonCardProps = {
   person: NetworkPersonPreview;
@@ -78,16 +78,11 @@ export function NetworkPersonCard({
                 borderRadius: featured ? ms(31) : ms(24),
               },
             ]}>
-              {person.photoUri ? (
-                <Image source={{ uri: person.photoUri }} style={styles.photo} />
-              ) : (
-                <AppText
-                  color="inverse"
-                  style={featured ? styles.heroInitials : styles.initials}
-                  weight="bold">
-                  {person.initials}
-                </AppText>
-              )}
+              <AvatarFace
+                label={person.initials}
+                size={featured ? ms(62) : ms(48)}
+                uri={person.photoUri}
+              />
           </View>
         </View>
 
@@ -253,14 +248,6 @@ const styles = StyleSheet.create({
     width: '100%',
     height: '100%',
   },
-  initials: {
-    fontSize: fontSize(13),
-    lineHeight: lineHeight(13, 1.1),
-  },
-  heroInitials: {
-    fontSize: fontSize(18),
-    lineHeight: lineHeight(18, 1.1),
-  },
   copy: {
     flex: 1,
     minWidth: 0,
@@ -292,15 +279,16 @@ const styles = StyleSheet.create({
     borderRadius: ms(8),
   },
   kindLabel: {
-    includeFontPadding: false,
+    includeFontPadding: true,
     fontSize: fontSize(10),
   },
   meta: {
     flex: 1,
   },
   follow: {
-    height: ms(34),
+    minHeight: ms(34),
     paddingHorizontal: s(12),
+    paddingVertical: ms(6),
     borderRadius: ms(10),
     borderWidth: 1,
     alignItems: 'center',
@@ -308,7 +296,7 @@ const styles = StyleSheet.create({
     marginLeft: s(8),
   },
   heroFollow: {
-    height: ms(42),
+    minHeight: ms(42),
     marginLeft: s(10),
     marginRight: s(4),
     borderRadius: ms(12),
@@ -317,7 +305,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   followLabel: {
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
   pressed: {
     opacity: 0.88,

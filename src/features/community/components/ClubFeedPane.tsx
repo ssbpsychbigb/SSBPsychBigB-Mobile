@@ -3,18 +3,20 @@
  */
 
 import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, Share, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Pin, Trash2 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import type { FeedComposeInput } from '@/features/feed/components/FeedComposeSheet';
+import { payloadFromCompose } from '@/features/feed/lib/compose-post-payload';
 import { resolveComposeMedia } from '@/features/feed/lib/upload-post-image';
 import { getUserInitials } from '@/features/home/lib/user-initials';
 import { feedApi } from '@/features/feed/api/feed.api';
 import { FeedCommentsSheet } from '@/features/feed/components/FeedCommentsSheet';
 import { FeedComposeSheet } from '@/features/feed/components/FeedComposeSheet';
 import { FeedPostCard } from '@/features/feed/components/FeedPostCard';
+import { usePostShare } from '@/features/feed/components/PostShareProvider';
 import { bookmarkKeys } from '@/features/feed/hooks/usePostQueries';
 import {
   useClubPostModerateMutation,
@@ -26,7 +28,7 @@ import type { FeedPost } from '@/features/feed/types/feed.types';
 import { ChatThreadMenu } from '@/features/message/components/ChatSafetySheet';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, ConfirmModal, Spinner } from '@/shared/ui';
+import { AppText, AvatarInitials, ConfirmModal, Spinner } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 export type ClubFeedPaneProps = {
@@ -120,14 +122,10 @@ export function ClubFeedProvider({
       const uploaded = await resolveComposeMedia(input.media ?? [], token);
       const media = uploaded.length ? uploaded : undefined;
       return feedApi.createPost(
-        {
-          content: input.content,
-          type: mode === 'question' ? 'question' : media?.length ? 'image' : 'text',
-          visibility: 'public',
-          categories: ['motivation'],
+        payloadFromCompose(input, media, {
           communityId: community.id,
-          media,
-        },
+          fallbackType: mode === 'question' ? 'question' : undefined,
+        }),
         token,
       );
     },
@@ -184,7 +182,11 @@ export function ClubFeedProvider({
     setRemovePostId,
     menuPost,
     composeBusy: composeMutation.isPending,
-    onCompose: (input) => composeMutation.mutate(input),
+    onCompose: (input) => {
+      if (!composeMutation.isPending) {
+        composeMutation.mutate(input);
+      }
+    },
     onLike: (postId) => {
       if (!canAct || !token) {
         onNeedJoin();
@@ -249,6 +251,8 @@ export function ClubFeedPane() {
     onSave,
   } = useClubFeedSession();
   const initials = getUserInitials(displayName);
+  const token = useAuthStore((state) => state.accessToken);
+  const { openShare } = usePostShare();
 
   if (!canPreview) {
     return (
@@ -287,9 +291,7 @@ export function ClubFeedPane() {
                 borderColor: theme.colors.primary,
               },
             ]}>
-            <AppText color="brand" variant="caption" weight="semibold">
-              {initials}
-            </AppText>
+            <AvatarInitials label={initials} size={ms(36)} tone="brand" />
           </View>
           <View
             style={[
@@ -339,8 +341,19 @@ export function ClubFeedPane() {
           }}
           onReact={() => onLike(entry.api.id)}
           onSave={() => onSave(entry.api.id)}
+          onInteractGuard={() => {
+            if (!canAct) {
+              onNeedJoin();
+              return false;
+            }
+            return true;
+          }}
           onShare={() => {
-            void Share.share({ message: entry.card.body || entry.card.author.name });
+            if (!canAct || !token) {
+              onNeedJoin();
+              return;
+            }
+            openShare(entry.api.id);
           }}
           post={entry.card}
           saved={Boolean(entry.api.viewerState?.bookmarked)}
@@ -387,6 +400,8 @@ export function ClubFeedOverlays() {
       <FeedComposeSheet
         busy={composeBusy}
         heading={mode === 'question' ? 'Ask the club' : 'Post in club'}
+        initialType={mode === 'question' ? 'question' : 'text'}
+        lockType={mode === 'question'}
         onClose={() => setComposeOpen(false)}
         onSubmit={onCompose}
         placeholder={
@@ -483,13 +498,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   composerField: {
     flex: 1,
-    height: ms(40),
+    minHeight: ms(40),
     borderRadius: ms(20),
     borderWidth: 1,
     paddingHorizontal: s(14),
+    paddingVertical: vs(6),
     justifyContent: 'center',
   },
   previewNote: {

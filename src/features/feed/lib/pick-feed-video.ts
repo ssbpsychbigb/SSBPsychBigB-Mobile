@@ -101,7 +101,11 @@ export async function recordReelVideo(): Promise<PickedVideo | null> {
   return toReelVideo(result.assets?.[0]);
 }
 
-function toStoryAsset(asset: Asset): PickedAsset | null {
+export type PickedStoryAsset = PickedAsset & {
+  durationSec?: number;
+};
+
+function toStoryAsset(asset: Asset): PickedStoryAsset | null {
   if (!asset.uri) {
     return null;
   }
@@ -112,13 +116,19 @@ function toStoryAsset(asset: Asset): PickedAsset | null {
   if (!ok) {
     return null;
   }
-  if (type.startsWith('video/') && asset.duration && asset.duration > MAX_STORY_VIDEO_SECONDS) {
+  // Keep longer videos — compose sheet trims to STORY max via clipStart + duration.
+  if (
+    type.startsWith('video/') &&
+    asset.duration &&
+    asset.duration > MAX_STORY_VIDEO_SECONDS * 5
+  ) {
     return null;
   }
   return {
     uri: normalizeUploadUri(asset.uri),
     type,
     name: ensureUploadFileName(asset.fileName, 'story', type),
+    durationSec: asset.duration,
   };
 }
 
@@ -128,7 +138,7 @@ function toStoryAsset(asset: Asset): PickedAsset | null {
  */
 export async function pickStoryMediaList(
   limit = MAX_STORY_ITEMS,
-): Promise<{ items: PickedAsset[]; skipped: number }> {
+): Promise<{ items: PickedStoryAsset[]; skipped: number }> {
   if (limit <= 0) {
     return { items: [], skipped: 0 };
   }
@@ -145,7 +155,7 @@ export async function pickStoryMediaList(
   const assets = result.assets ?? [];
   const items = assets
     .map(toStoryAsset)
-    .filter((item): item is PickedAsset => item !== null)
+    .filter((item): item is PickedStoryAsset => item !== null)
     .slice(0, limit);
   return { items, skipped: assets.length - items.length };
 }
@@ -153,7 +163,7 @@ export async function pickStoryMediaList(
 /**
  * Photo or video for a 24h story (Day Brief).
  */
-export async function pickStoryMedia(): Promise<PickedAsset | null> {
+export async function pickStoryMedia(): Promise<PickedStoryAsset | null> {
   const { items } = await pickStoryMediaList(1);
   return items[0] ?? null;
 }

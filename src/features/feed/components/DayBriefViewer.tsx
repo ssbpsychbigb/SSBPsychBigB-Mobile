@@ -12,7 +12,7 @@ import {
   useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Video from 'react-native-video';
+import Video, { type VideoRef } from 'react-native-video';
 import {
   Eye,
   Heart,
@@ -25,7 +25,16 @@ import {
   X,
 } from 'lucide-react-native';
 
-import { STORY_REACTIONS } from '@/features/feed/lib/day-brief-constants';
+import {
+  parseDrawingSticker,
+  StoryDrawCanvas,
+} from '@/features/feed/components/StoryDrawCanvas';
+import { StoryOverlayLayer } from '@/features/feed/components/StoryOverlayLayer';
+import {
+  STORY_MUSIC_TRACKS,
+  STORY_REACTIONS,
+  STORY_VISIBILITY_OPTIONS,
+} from '@/features/feed/lib/day-brief-constants';
 import type {
   DayBriefItem,
   DayBriefSticker,
@@ -34,7 +43,7 @@ import type {
 import { getUserInitials } from '@/features/home/lib/user-initials';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarFace } from '@/shared/ui';
 
 export type DayBriefViewerProps = {
   trays: DayBriefTray[];
@@ -100,6 +109,7 @@ export function DayBriefViewer({
   const [localStickers, setLocalStickers] = useState<DayBriefSticker[]>([]);
   const progressRef = useRef(0);
   const holdStarted = useRef(0);
+  const videoRef = useRef<VideoRef>(null);
 
   const start = useMemo(() => {
     if (!startBriefId || trays.length === 0) {
@@ -133,6 +143,15 @@ export function DayBriefViewer({
   const videoUrl = resolveUploadUrl(brief?.videoUrl);
   const isTextStory = brief?.mediaType === 'text' || (!poster && !videoUrl && Boolean(brief?.overlayText || brief?.backgroundColor));
   const stickers = localStickers.length ? localStickers : brief?.stickers || [];
+  const drawStrokes = stickers
+    .filter((sticker) => sticker.type === 'drawing')
+    .flatMap((sticker) => parseDrawingSticker(sticker.value));
+  const visibleStickers = stickers.filter((sticker) => sticker.type !== 'drawing');
+  const musicUrl =
+    brief?.musicUrl ||
+    STORY_MUSIC_TRACKS.find((track) => track.id === brief?.musicId)?.previewUrl ||
+    '';
+  const clipStart = Number(brief?.clipStartSec) || 0;
 
   useEffect(() => {
     if (!visible || !brief) {
@@ -220,9 +239,15 @@ export function DayBriefViewer({
             <View style={StyleSheet.absoluteFill}>
               {videoUrl ? (
                 <Video
+                  ref={videoRef}
                   disableFocus
                   ignoreSilentSwitch="ignore"
-                  muted={muted}
+                  muted={muted || Boolean(musicUrl)}
+                  onLoad={() => {
+                    if (clipStart > 0) {
+                      videoRef.current?.seek(clipStart);
+                    }
+                  }}
                   paused={paused}
                   repeat={false}
                   resizeMode="cover"
@@ -239,9 +264,12 @@ export function DayBriefViewer({
                     { backgroundColor: brief.backgroundColor || '#1351A1' },
                   ]}>
                   {brief.overlayText || (isTextStory && brief.caption) ? (
-                    <AppText color="inverse" style={styles.overlayHero} weight="bold">
-                      {brief.overlayText || brief.caption}
-                    </AppText>
+                    <StoryOverlayLayer
+                      canvasHeight={height}
+                      canvasWidth={width}
+                      style={brief.overlayStyle}
+                      text={brief.overlayText || brief.caption}
+                    />
                   ) : (
                     <AppText color="inverse" variant="title" weight="bold">
                       {getUserInitials(tray.name)}
@@ -251,14 +279,36 @@ export function DayBriefViewer({
               )}
 
               {!isTextStory && brief.overlayText ? (
-                <View pointerEvents="none" style={styles.overlayBanner}>
-                  <AppText color="inverse" style={styles.overlayBannerText} weight="bold">
-                    {brief.overlayText}
-                  </AppText>
-                </View>
+                <StoryOverlayLayer
+                  canvasHeight={height}
+                  canvasWidth={width}
+                  style={brief.overlayStyle}
+                  text={brief.overlayText}
+                />
               ) : null}
 
-              {stickers.map((sticker) => (
+              {drawStrokes.length ? (
+                <StoryDrawCanvas
+                  height={height}
+                  strokes={drawStrokes}
+                  width={width}
+                />
+              ) : null}
+
+              {musicUrl && !muted ? (
+                <Video
+                  disableFocus
+                  ignoreSilentSwitch="ignore"
+                  paused={paused}
+                  playInBackground={false}
+                  repeat
+                  resizeMode="cover"
+                  source={{ uri: musicUrl }}
+                  style={styles.hiddenAudio}
+                />
+              ) : null}
+
+              {visibleStickers.map((sticker) => (
                 <View
                   key={sticker.id}
                   pointerEvents={sticker.type === 'poll' && !tray.isSelf ? 'auto' : 'none'}
@@ -363,16 +413,11 @@ export function DayBriefViewer({
                   onPress={() => onAuthorPress?.(tray.username || '', tray.name)}
                   style={styles.author}>
                   <View style={styles.avatar}>
-                    {resolveUploadUrl(tray.avatarUrl) ? (
-                      <Image
-                        source={{ uri: resolveUploadUrl(tray.avatarUrl) || undefined }}
-                        style={styles.avatarImage}
-                      />
-                    ) : (
-                      <AppText color="inverse" style={styles.avatarInitials} weight="bold">
-                        {getUserInitials(tray.name)}
-                      </AppText>
-                    )}
+                    <AvatarFace
+                      label={getUserInitials(tray.name)}
+                      size={ms(36)}
+                      uri={resolveUploadUrl(tray.avatarUrl)}
+                    />
                   </View>
                   <View style={styles.authorCopy}>
                     <AppText color="inverse" numberOfLines={1} weight="bold">
@@ -380,6 +425,13 @@ export function DayBriefViewer({
                     </AppText>
                     <AppText color="inverse" style={styles.sub} variant="caption">
                       {brief.musicLabel || brief.music || 'Original audio'} · 24h
+                      {tray.isSelf && brief.visibility
+                        ? ` · ${
+                            STORY_VISIBILITY_OPTIONS.find(
+                              (option) => option.key === brief.visibility,
+                            )?.label || brief.visibility
+                          }`
+                        : ''}
                     </AppText>
                   </View>
                 </Pressable>
@@ -507,7 +559,7 @@ export function DayBriefViewer({
                         onPress={() => onSaveHighlight(brief)}
                         style={styles.actionChip}>
                         <AppText color="inverse" variant="caption" weight="semibold">
-                          Highlight
+                          Save to
                         </AppText>
                       </Pressable>
                     ) : null}
@@ -563,6 +615,11 @@ const styles = StyleSheet.create({
   root: {
     flex: 1,
     backgroundColor: '#000000',
+  },
+  hiddenAudio: {
+    width: 0,
+    height: 0,
+    opacity: 0,
   },
   fallback: {
     backgroundColor: '#1351A1',
@@ -671,9 +728,6 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: '100%',
     height: '100%',
-  },
-  avatarInitials: {
-    fontSize: fontSize(12),
   },
   authorCopy: {
     flex: 1,

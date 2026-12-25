@@ -10,9 +10,9 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
+  type ScrollView,
 } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useQueryClient } from '@tanstack/react-query';
@@ -44,7 +44,7 @@ import {
 } from '@/shared/lib/safe-area';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, ConfirmModal, Screen, Spinner } from '@/shared/ui';
+import { AppText, Button, ConfirmModal, KeyboardAwareScrollView, Screen, Spinner } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AssessmentAttempt'>;
@@ -360,10 +360,9 @@ function AttemptPaper({
             title="Nothing to answer"
           />
         ) : (
-          <ScrollView
+          <KeyboardAwareScrollView
             ref={scrollRef}
             contentContainerStyle={styles.scroll}
-            keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
             style={styles.frame}>
             <View style={styles.column}>
@@ -376,7 +375,7 @@ function AttemptPaper({
                 total={items.length}
               />
             </View>
-          </ScrollView>
+          </KeyboardAwareScrollView>
         )}
 
         <View

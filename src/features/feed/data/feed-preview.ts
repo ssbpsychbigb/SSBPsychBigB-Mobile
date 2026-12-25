@@ -2,6 +2,13 @@
  * Card view-model and tab keys for the Feed UI.
  */
 
+import type {
+  FeedAchievement,
+  FeedPoll,
+  FeedPostType,
+  FeedQuestion,
+} from '@/features/feed/types/feed.types';
+
 export type FeedTabKey = 'forYou' | 'latest' | 'following' | 'trending';
 
 export type FeedAuthorRole =
@@ -53,6 +60,18 @@ export type FeedPreviewPost = {
   tab: FeedTabKey[];
   followingAuthor?: boolean;
   isOwn?: boolean;
+  type?: FeedPostType;
+  poll?: FeedPoll | null;
+  pollOptionId?: string | null;
+  question?: FeedQuestion | null;
+  achievement?: FeedAchievement | null;
+  reshareFrom?: {
+    unavailable?: boolean;
+    authorName?: string;
+    body?: string;
+    imageUris?: string[];
+    videoUri?: string;
+  } | null;
 };
 
 export const FEED_TABS: { key: FeedTabKey; label: string }[] = [

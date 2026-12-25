@@ -42,7 +42,9 @@ export function LearnModeSwitch({ value, onChange }: LearnModeSwitchProps) {
               onPress={() => onChange(mode.id)}
               style={styles.tab}>
               <AppText
+                adjustsFontSizeToFit
                 color={on ? 'primary' : 'muted'}
+                minimumFontScale={0.8}
                 numberOfLines={1}
                 variant="label"
                 weight={on ? 'bold' : 'semibold'}>

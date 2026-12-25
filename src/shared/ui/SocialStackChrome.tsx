@@ -5,7 +5,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import {
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
   type NativeScrollEvent,
@@ -19,6 +18,7 @@ import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTabBarInset } from '@/shared/lib/use-tab-bar-inset';
 import { useTheme } from '@/shared/theme';
 import { AppText } from '@/shared/ui/Text';
+import { KeyboardAwareScrollView } from '@/shared/ui/KeyboardAwareScrollView';
 import { Screen } from '@/shared/ui/Screen';
 import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 
@@ -89,9 +89,8 @@ export function SocialStackChrome({
         </View>
         <View style={styles.right}>{rightSlot}</View>
       </ScreenHeader>
-      <ScrollView
+      <KeyboardAwareScrollView
         contentContainerStyle={[styles.scrollBody, { paddingBottom: vs(16) + tabBarInset }]}
-        keyboardShouldPersistTaps="handled"
         nestedScrollEnabled
         onScroll={(event: NativeSyntheticEvent<NativeScrollEvent>) => {
           if (!onNearEnd) {
@@ -111,7 +110,7 @@ export function SocialStackChrome({
         showsVerticalScrollIndicator={false}
         style={styles.flex}>
         <View style={styles.content}>{children}</View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }

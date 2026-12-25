@@ -24,7 +24,7 @@ import { chatKeys, useChatInboxQuery, useChatUnreadQuery } from '@/features/mess
 import { toInboxThread } from '@/features/message/lib/to-inbox-thread';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, SocialStackChrome, Spinner, usePullToRefresh } from '@/shared/ui';
+import { AppText, AvatarInitials, SocialStackChrome, Spinner, usePullToRefresh } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 /**
@@ -264,9 +264,7 @@ export function MessageScreen() {
                   style={styles.activeItem}>
                   <View style={[styles.activeRing, { borderColor: theme.colors.primary }]}>
                     <View style={[styles.activeAvatar, { backgroundColor: thread.color }]}>
-                      <AppText color="inverse" style={styles.activeInitials} weight="bold">
-                        {thread.initials}
-                      </AppText>
+                      <AvatarInitials label={thread.initials} size={ms(50)} />
                     </View>
                     <View
                       style={[
@@ -368,7 +366,8 @@ const styles = StyleSheet.create({
     gap: s(8),
     borderRadius: ms(12),
     paddingHorizontal: s(12),
-    height: ms(42),
+    minHeight: ms(42),
+    paddingVertical: ms(6),
     marginBottom: vs(4),
   },
   searchInput: {
@@ -376,7 +375,6 @@ const styles = StyleSheet.create({
     fontSize: fontSize(15),
     lineHeight: lineHeight(15, 1.3),
     paddingVertical: 0,
-    includeFontPadding: false,
   },
   tabs: {
     flexDirection: 'row',
@@ -388,7 +386,7 @@ const styles = StyleSheet.create({
     paddingTop: vs(10),
   },
   tabLabel: {
-    includeFontPadding: false,
+    includeFontPadding: true,
     marginBottom: vs(8),
   },
   tabLine: {
@@ -427,10 +425,7 @@ const styles = StyleSheet.create({
     borderRadius: ms(25),
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  activeInitials: {
-    fontSize: fontSize(13),
-    lineHeight: lineHeight(13, 1.1),
+    overflow: 'hidden',
   },
   activeDot: {
     position: 'absolute',

@@ -3,7 +3,10 @@
  */
 
 import { apiRequest } from '@/shared/api';
-import type { NotificationPage } from '@/features/notifications/types/notification.types';
+import type {
+  NotificationPage,
+  NotificationPreferences,
+} from '@/features/notifications/types/notification.types';
 
 export const notificationsApi = {
   list(token: string, cursor?: string | null) {
@@ -36,6 +39,21 @@ export const notificationsApi = {
     return apiRequest<{ updated: number }>('/notifications/read-all', {
       method: 'POST',
       token,
+    });
+  },
+
+  getPreferences(token: string) {
+    return apiRequest<NotificationPreferences>('/notifications/preferences', { token });
+  },
+
+  updatePreferences(
+    token: string,
+    body: { categories: Partial<NotificationPreferences['categories']> },
+  ) {
+    return apiRequest<NotificationPreferences>('/notifications/preferences', {
+      method: 'PATCH',
+      token,
+      body,
     });
   },
 };

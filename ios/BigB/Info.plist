@@ -36,7 +36,7 @@
 	<key>NSCameraUsageDescription</key>
 	<string>BIGB uses the camera when you take a photo or record a clip to share.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>BIGB uses the microphone when you record a reel or story with sound.</string>
+	<string>BIGB uses the microphone when you record a reel or story, or speak in a live study room.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>BIGB uses your photos when you attach them to a post, story, or reel.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>

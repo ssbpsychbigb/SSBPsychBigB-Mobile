@@ -13,6 +13,12 @@ export type { ImmersiveStatusBarProps } from './ImmersiveStatusBar';
 export { AppText } from './Text';
 export type { AppTextProps, AppTextVariant } from './Text';
 
+export { AvatarInitials } from './AvatarInitials';
+export type { AvatarInitialsProps } from './AvatarInitials';
+
+export { AvatarFace } from './AvatarFace';
+export type { AvatarFaceProps } from './AvatarFace';
+
 export { Button, BUTTON_HEIGHT } from './Button';
 export type { ButtonProps, ButtonVariant, ButtonSize } from './Button';
 
@@ -32,7 +38,10 @@ export { ConfirmModal } from './ConfirmModal';
 export type { ConfirmModalProps, ConfirmModalTone } from './ConfirmModal';
 
 export { KeyboardSheet, useKeyboardHeight } from './KeyboardSheet';
+export { useKeyboardOverlap } from '@/shared/lib/use-keyboard-overlap';
 export type { KeyboardSheetProps } from './KeyboardSheet';
+
+export { KeyboardAwareScrollView } from './KeyboardAwareScrollView';
 
 export { useDiscardGuard } from './useDiscardGuard';
 export type { DiscardGuard } from './useDiscardGuard';

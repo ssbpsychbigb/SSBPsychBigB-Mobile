@@ -4,6 +4,7 @@
 
 import { apiRequest } from '@/shared/api/client';
 import type {
+  CourseAnnouncementItem,
   DiscussionItem,
   LessonNoteItem,
   ReviewsPage,
@@ -26,6 +27,13 @@ export const courseEngagementApi = {
     return apiRequest<{ wishlisted: boolean }>(
       `/courses/${encodeURIComponent(idOrSlug)}/wishlist`,
       { method: 'DELETE', token },
+    );
+  },
+
+  listAnnouncements(idOrSlug: string, token: string) {
+    return apiRequest<{ items: CourseAnnouncementItem[] }>(
+      `/courses/${encodeURIComponent(idOrSlug)}/announcements`,
+      { token },
     );
   },
 

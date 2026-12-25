@@ -2,17 +2,18 @@
  * Learn hub — library + catalogue. Wishlist lives on its own screen.
  */
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
-import { useRoute, type RouteProp } from '@react-navigation/native';
-import { Award, BookOpen, Compass, Heart, Search, SlidersHorizontal } from 'lucide-react-native';
+import { useFocusEffect, useRoute, type RouteProp } from '@react-navigation/native';
+import { Award, BookOpen, Compass, GraduationCap, Heart, Search, SlidersHorizontal } from 'lucide-react-native';
 
 import { useRootNavigate } from '@/app/navigation/useRootNavigate';
-import type { AppTabParamList } from '@/app/navigation/types';
+import type { RootStackParamList } from '@/app/navigation/types';
 import { TestsHub } from '@/features/assessments/components/TestsHub';
 import { useAssessmentsQuery } from '@/features/assessments/hooks/useAssessmentQueries';
 import { GuestUnlockPanel } from '@/features/auth/components/GuestUnlockPanel';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { canOpenCourseStudio } from '@/features/studio/lib/studio-access';
 import { CourseExploreCard } from '@/features/learn/components/CourseExploreCard';
 import { CourseLearningCard } from '@/features/learn/components/CourseLearningCard';
 import { LearnEmptyState } from '@/features/learn/components/LearnEmptyState';
@@ -27,8 +28,11 @@ import {
 import {
   countActiveLearnFilters,
   DEFAULT_LEARN_FILTERS,
+  isDefenceLearnFilter,
+  normalizeLearnFilters,
   type LearnFilterDraft,
 } from '@/features/learn/lib/learn-filters';
+import { readLastOpenedCourse } from '@/features/learn/lib/last-opened-course';
 import type { CourseListFilters, LearnHubMode } from '@/features/learn/types/course.types';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { ms, s, vs } from '@/shared/lib/responsive';
@@ -37,13 +41,16 @@ import { AppText, SocialStackChrome, Spinner, usePullToRefresh } from '@/shared/
 import { showErrorToast } from '@/shared/ui/toast';
 
 /**
- * Center-tab destination. Create-course is never shown here.
+ * Learn hub (stack). Create-course shows only for educators and institute staff.
  */
 export function LearnScreen() {
   const theme = useTheme();
   const goRoot = useRootNavigate();
-  const route = useRoute<RouteProp<AppTabParamList, 'myCourse'>>();
+  const route = useRoute<RouteProp<RootStackParamList, 'Learn'>>();
   const accessToken = useAuthStore((state) => state.accessToken);
+  const user = useAuthStore((state) => state.user);
+  const userId = user?.id;
+  const showStudio = canOpenCourseStudio(user);
   const [mode, setMode] = useState<LearnHubMode>('explore');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -52,16 +59,20 @@ export function LearnScreen() {
   const [draft, setDraft] = useState<LearnFilterDraft>(DEFAULT_LEARN_FILTERS);
   const [filterOpen, setFilterOpen] = useState(false);
 
-  const filters = useMemo<CourseListFilters>(
-    () => ({
+  const filters = useMemo<CourseListFilters>(() => {
+    const next = normalizeLearnFilters(draft);
+    const defence = isDefenceLearnFilter(next.examGoal);
+    return {
       q: search,
-      price: draft.price,
-      examGoal: draft.examGoal || undefined,
-      difficulty: draft.difficulty,
-      sort: draft.sort,
-    }),
-    [draft, search],
-  );
+      price: next.price,
+      examGoal: next.examGoal || undefined,
+      difficulty: next.difficulty,
+      sort: next.sort,
+      entryLevel: defence ? next.entryLevel || undefined : undefined,
+      service: defence ? next.service || undefined : undefined,
+      subject: defence ? next.subject || undefined : undefined,
+    };
+  }, [draft, search]);
 
   const catalogue = useCourseCatalogueQuery(filters);
   const mine = useMyLearningQuery(Boolean(accessToken));
@@ -75,6 +86,17 @@ export function LearnScreen() {
     [catalogue.data],
   );
   const library = mine.data?.items ?? [];
+  const [lastOpened, setLastOpened] = useState(() => readLastOpenedCourse(userId));
+  const lastOpenedMissing = Boolean(
+    lastOpened &&
+      !library.some((item) => item.course.slug === lastOpened.slug),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      setLastOpened(readLastOpenedCourse(userId));
+    }, [userId]),
+  );
   const exploreLoading = catalogue.isLoading && !catalogue.data;
   const mineLoading = mine.isLoading && !mine.data;
   const testsLoading = tests.isLoading && !tests.data;
@@ -98,9 +120,12 @@ export function LearnScreen() {
     }
   }, [mode, tests.isError, tests.error]);
 
-  const openCourse = (slug: string) => {
-    goRoot('CourseDetail', { slug });
-  };
+  const openCourse = useCallback(
+    (slug: string) => {
+      goRoot('CourseDetail', { slug });
+    },
+    [goRoot],
+  );
 
   const openLesson = (slug: string, lessonId?: string | null) => {
     if (!lessonId) {
@@ -135,6 +160,14 @@ export function LearnScreen() {
         refreshControl={refreshControl}
         rightSlot={
           <View style={styles.headerActions}>
+            {showStudio ? (
+              <Pressable
+                accessibilityLabel="My courses"
+                onPress={() => goRoot('StudioCourses')}
+                style={styles.iconHit}>
+                <GraduationCap color={theme.colors.text} size={ms(20)} strokeWidth={2} />
+              </Pressable>
+            ) : null}
             <Pressable
               accessibilityLabel="Certificates"
               onPress={() => goRoot('MyCertificates')}
@@ -143,7 +176,7 @@ export function LearnScreen() {
             </Pressable>
             <Pressable
               accessibilityLabel="Wishlist"
-              onPress={() => goRoot('CourseWishlist')}
+              onPress={() => goRoot('Bookmarks', { tab: 'courses' })}
               style={styles.iconHit}>
               <Heart color={theme.colors.text} size={ms(20)} strokeWidth={2} />
               {savedCount > 0 ? (
@@ -160,7 +193,7 @@ export function LearnScreen() {
             </Pressable>
           </View>
         }
-        showBack={false}
+        showBack
         subtitle={
           mode === 'tests'
             ? 'Practice, mocks, and psych tests.'
@@ -181,7 +214,7 @@ export function LearnScreen() {
             />
           ) : mineLoading ? (
             <Spinner />
-          ) : library.length === 0 ? (
+          ) : library.length === 0 && !lastOpenedMissing ? (
             <LearnEmptyState
               actionLabel="Explore courses"
               description="Enroll for free or buy a course and it will show up here with resume progress."
@@ -191,6 +224,28 @@ export function LearnScreen() {
             />
           ) : (
             <View>
+              {lastOpenedMissing && lastOpened ? (
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => openCourse(lastOpened.slug)}
+                  style={[
+                    styles.lastOpened,
+                    {
+                      backgroundColor: theme.colors.surface,
+                      borderColor: theme.colors.border,
+                    },
+                  ]}>
+                  <AppText color="brand" variant="caption" weight="semibold">
+                    Last opened course
+                  </AppText>
+                  <AppText variant="label" weight="bold">
+                    {lastOpened.title}
+                  </AppText>
+                  <AppText color="secondary" variant="caption">
+                    Open this course even if it is off the catalogue. Enrolled learners keep access.
+                  </AppText>
+                </Pressable>
+              ) : null}
               {library.map((item) => (
                 <CourseLearningCard
                   key={item.enrollment.id}
@@ -312,7 +367,7 @@ export function LearnScreen() {
             {!exploreLoading && !catalogue.isError && courses.length === 0 ? (
               <LearnEmptyState
                 actionLabel="Clear filters"
-                description="Try another exam or clear filters to see the full catalogue."
+                description="Try another subject or clear filters to see the full catalogue."
                 icon={<Compass color={theme.colors.textMuted} size={ms(28)} />}
                 onAction={() => setDraft(DEFAULT_LEARN_FILTERS)}
                 title="No courses match"
@@ -335,7 +390,7 @@ export function LearnScreen() {
       </SocialStackChrome>
       <LearnFilterSheet
         onApply={(next) => {
-          setDraft(next);
+          setDraft(normalizeLearnFilters(next));
           setFilterOpen(false);
         }}
         onClose={() => setFilterOpen(false)}
@@ -382,12 +437,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: ms(12),
     paddingHorizontal: s(12),
-    height: ms(44),
+    minHeight: ms(44),
+    paddingVertical: ms(8),
   },
   searchInput: {
     flex: 1,
     fontSize: 15,
-    padding: 0,
+    paddingVertical: 0,
   },
   filterBtn: {
     width: ms(44),
@@ -418,5 +474,14 @@ const styles = StyleSheet.create({
   more: {
     textAlign: 'center',
     paddingVertical: vs(12),
+  },
+  lastOpened: {
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: ms(14),
+    paddingHorizontal: s(14),
+    paddingVertical: vs(12),
+    marginBottom: vs(12),
+    gap: vs(4),
+    minHeight: ms(44),
   },
 });

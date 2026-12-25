@@ -3,9 +3,9 @@
  */
 
 import { Fragment, useMemo, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useQueryClient } from '@tanstack/react-query';
-import { Bell, BellOff, CheckCheck, Inbox, type LucideIcon } from 'lucide-react-native';
+import { Bell, BellOff, CheckCheck, Inbox, SlidersHorizontal, type LucideIcon } from 'lucide-react-native';
 
 import { useAppTabsActions } from '@/app/navigation/AppTabsContext';
 import { useRootNavigate } from '@/app/navigation/useRootNavigate';
@@ -13,14 +13,17 @@ import { useOpenAuth } from '@/features/auth/hooks/useOpenAuth';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { feedApi } from '@/features/feed/api/feed.api';
 import { NotificationOptionsSheet } from '@/features/notifications/components/NotificationOptionsSheet';
+import { NotificationPrefsSheet } from '@/features/notifications/components/NotificationPrefsSheet';
 import { NotificationRow } from '@/features/notifications/components/NotificationRow';
 import {
   notificationKeys,
   useMarkAllNotificationsRead,
   useMarkNotificationRead,
+  useNotificationPreferencesQuery,
   useNotificationsQuery,
   useNotificationUnreadQuery,
   useRemoveNotification,
+  useUpdateNotificationPreferences,
 } from '@/features/notifications/hooks/useNotificationQueries';
 import {
   groupNotifications,
@@ -28,8 +31,12 @@ import {
   NOTIFICATION_FILTERS,
   type NotificationFilter,
 } from '@/features/notifications/lib/group-notifications';
+import { isApplicationNotification } from '@/features/notifications/lib/notification-display';
 import { notificationTarget } from '@/features/notifications/lib/notification-target';
-import type { AppNotification } from '@/features/notifications/types/notification.types';
+import type {
+  AppNotification,
+  NotificationCategory,
+} from '@/features/notifications/types/notification.types';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
 import { AppText, Button, SocialStackChrome, Spinner, usePullToRefresh } from '@/shared/ui';
@@ -73,9 +80,12 @@ function NotificationsInbox({ token }: { token: string }) {
   const markRead = useMarkNotificationRead(token);
   const markAll = useMarkAllNotificationsRead(token);
   const remove = useRemoveNotification(token);
+  const prefsQuery = useNotificationPreferencesQuery(token);
+  const updatePrefs = useUpdateNotificationPreferences(token);
   const [filter, setFilter] = useState<NotificationFilter>('all');
   const [followBusyId, setFollowBusyId] = useState<string | null>(null);
   const [optionsItem, setOptionsItem] = useState<AppNotification | null>(null);
+  const [prefsOpen, setPrefsOpen] = useState(false);
   const refreshControl = usePullToRefresh(() =>
     Promise.all([listQuery.refetch(), unreadQuery.refetch()]),
   );
@@ -84,11 +94,21 @@ function NotificationsInbox({ token }: { token: string }) {
     () => listQuery.data?.pages.flatMap((page) => page.items) ?? [],
     [listQuery.data],
   );
+  const visibleItems = useMemo(() => {
+    const categories = prefsQuery.data?.categories;
+    if (!categories) {
+      return items;
+    }
+    return items.filter((item) => categories[item.category as NotificationCategory] !== false);
+  }, [items, prefsQuery.data]);
   const unreadCount =
-    unreadQuery.data?.unreadCount ?? items.filter((item) => item.unread).length;
+    unreadQuery.data?.unreadCount ?? visibleItems.filter((item) => item.unread).length;
+  const applicationUnread = visibleItems.filter(
+    (item) => item.unread && isApplicationNotification(item),
+  ).length;
   const sections = useMemo(
-    () => groupNotifications(items.filter((item) => matchesFilter(item, filter))),
-    [items, filter],
+    () => groupNotifications(visibleItems.filter((item) => matchesFilter(item, filter))),
+    [visibleItems, filter],
   );
   const filteredCount = sections.reduce((sum, section) => sum + section.items.length, 0);
   const activeFilterLabel =
@@ -143,30 +163,43 @@ function NotificationsInbox({ token }: { token: string }) {
         }}
         refreshControl={refreshControl}
         rightSlot={
-          unreadCount > 0 ? (
+          <View style={styles.headerActions}>
             <Pressable
-              accessibilityLabel="Mark all notifications as read"
+              accessibilityLabel="Manage notifications"
               accessibilityRole="button"
-              disabled={markAll.isPending}
               hitSlop={ms(6)}
-              onPress={() => markAll.mutate()}
+              onPress={() => setPrefsOpen(true)}
               style={({ pressed }) => [
-                styles.markAll,
+                styles.prefsBtn,
                 {
-                  backgroundColor: pressed
-                    ? theme.palette.primary[200]
-                    : theme.mode === 'dark'
-                      ? theme.colors.primaryMuted
-                      : theme.palette.primary[100],
-                  opacity: markAll.isPending ? 0.6 : 1,
+                  borderColor: theme.colors.border,
+                  backgroundColor: pressed ? theme.colors.surface : theme.colors.background,
                 },
               ]}>
-              <CheckCheck color={theme.colors.primary} size={ms(15)} strokeWidth={2.4} />
-              <AppText style={[styles.markAllLabel, { color: theme.colors.primary }]} weight="semibold">
-                Mark all read
-              </AppText>
+              <SlidersHorizontal color={theme.colors.text} size={ms(16)} strokeWidth={2.2} />
             </Pressable>
-          ) : undefined
+            {unreadCount > 0 ? (
+              <Pressable
+                accessibilityLabel="Mark all notifications as read"
+                accessibilityRole="button"
+                disabled={markAll.isPending}
+                hitSlop={ms(6)}
+                onPress={() => markAll.mutate()}
+                style={({ pressed }) => [
+                  styles.markAll,
+                  {
+                    backgroundColor: pressed
+                      ? theme.palette.primary[200]
+                      : theme.mode === 'dark'
+                        ? theme.colors.primaryMuted
+                        : theme.palette.primary[100],
+                    opacity: markAll.isPending ? 0.6 : 1,
+                  },
+                ]}>
+                <CheckCheck color={theme.colors.primary} size={ms(16)} strokeWidth={2.4} />
+              </Pressable>
+            ) : null}
+          </View>
         }
         subtitle={
           loading
@@ -183,7 +216,12 @@ function NotificationsInbox({ token }: { token: string }) {
           style={styles.chipScroller}>
           {NOTIFICATION_FILTERS.map((chip) => {
             const active = chip.key === filter;
-            const badge = chip.key === 'unread' && unreadCount > 0 ? unreadCount : 0;
+            const badge =
+              chip.key === 'unread' && unreadCount > 0
+                ? unreadCount
+                : chip.key === 'applications' && applicationUnread > 0
+                  ? applicationUnread
+                  : 0;
             return (
               <Pressable
                 accessibilityRole="tab"
@@ -243,21 +281,23 @@ function NotificationsInbox({ token }: { token: string }) {
             </StateView>
           ) : null}
 
-          {showList && items.length === 0 ? (
+          {showList && visibleItems.length === 0 ? (
             <StateView
               Icon={Bell}
-              body="When someone follows you, reacts to or comments on your posts, you’ll see it here."
+              body="When someone follows you, reacts to a post, or an institute sends an application update, you’ll see it here."
               title="No notifications yet"
             />
           ) : null}
 
-          {showList && items.length > 0 && filteredCount === 0 ? (
+          {showList && visibleItems.length > 0 && filteredCount === 0 ? (
             <StateView
               Icon={filter === 'unread' ? CheckCheck : Inbox}
               body={
                 filter === 'unread'
                   ? 'You’ve read every notification.'
-                  : `No ${activeFilterLabel} notifications yet.`
+                  : filter === 'applications'
+                    ? 'Join requests, course approvals, instructor assignment, and enrollments land here.'
+                    : `No ${activeFilterLabel} notifications yet.`
               }
               title={filter === 'unread' ? 'All caught up' : 'Nothing here yet'}>
               <Button onPress={() => setFilter('all')} variant="secondary">
@@ -301,6 +341,15 @@ function NotificationsInbox({ token }: { token: string }) {
           ) : null}
         </View>
       </SocialStackChrome>
+
+      <NotificationPrefsSheet
+        loading={prefsQuery.isPending}
+        onClose={() => setPrefsOpen(false)}
+        onToggle={(key, value) => updatePrefs.mutate({ [key]: value })}
+        prefs={prefsQuery.data}
+        saving={updatePrefs.isPending}
+        visible={prefsOpen}
+      />
 
       <NotificationOptionsSheet
         item={optionsItem}
@@ -356,16 +405,26 @@ function StateView({
 }
 
 const styles = StyleSheet.create({
-  markAll: {
+  headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: s(5),
-    height: ms(34),
-    paddingHorizontal: s(12),
-    borderRadius: ms(17),
+    gap: s(8),
+    flexShrink: 1,
   },
-  markAllLabel: {
-    fontSize: fontSize(12.5),
+  prefsBtn: {
+    width: ms(34),
+    height: ms(34),
+    borderRadius: ms(17),
+    borderWidth: StyleSheet.hairlineWidth,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  markAll: {
+    width: ms(34),
+    height: ms(34),
+    borderRadius: ms(17),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   chipScroller: {
     marginHorizontal: -s(16),
@@ -382,24 +441,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(6),
-    height: ms(34),
+    minHeight: ms(36),
     paddingHorizontal: s(15),
-    borderRadius: ms(17),
+    paddingVertical: vs(6),
+    borderRadius: ms(18),
   },
   chipLabel: {
     fontSize: fontSize(13),
+    lineHeight: fontSize(16),
+    includeFontPadding: false,
   },
   chipBadge: {
-    minWidth: ms(18),
-    height: ms(18),
-    borderRadius: ms(9),
-    paddingHorizontal: ms(5),
+    minWidth: ms(20),
+    height: ms(20),
+    borderRadius: ms(10),
+    paddingHorizontal: s(5),
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   chipBadgeText: {
-    fontSize: fontSize(10.5),
+    fontSize: fontSize(11),
+    lineHeight: ms(20),
+    height: ms(20),
     includeFontPadding: false,
+    textAlign: 'center',
+    textAlignVertical: 'center',
+    marginTop: Platform.OS === 'android' ? -ms(4.4) : -ms(0.5),
   },
   bleed: {
     marginHorizontal: -s(16),

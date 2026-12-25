@@ -1,5 +1,5 @@
 /**
- * Aspirant onboarding — exam goal, institute code, attempt date / prep stage.
+ * Aspirant onboarding — syncs to `/onboarding/complete` (same as web).
  */
 
 import { useMemo, useState } from 'react';
@@ -10,85 +10,174 @@ import {
   AuthField,
   AuthTextInput,
 } from '@/features/auth/components/AuthFields';
+import { onboardingApi } from '@/features/auth/api/onboarding.api';
+import { SubjectPicker } from '@/features/auth/components/SubjectPicker';
 import {
-  EXAM_GOAL_OPTIONS,
+  isDefenceExam,
+  isExamGoalValue,
   type ExamGoalValue,
 } from '@/features/auth/constants/exam-goals';
 import {
   completeOnboarding,
+  defenceGoalFromService,
+  serviceFromExam,
   type PrepStage,
 } from '@/features/auth/lib/onboarding-storage';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
 import { AppText, BrandLogo, Button, Screen } from '@/shared/ui';
-import { showToast } from '@/shared/ui/toast';
+import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 const PREP_STAGES: Array<{ value: PrepStage; label: string }> = [
-  { value: 'just_starting', label: 'Just starting' },
-  { value: 'foundation', label: 'Building foundations' },
-  { value: 'advanced', label: 'Advanced prep' },
-  { value: 'ssb_ready', label: 'SSB-ready' },
+  { value: 'exploring', label: 'Just starting' },
+  { value: 'written_prep', label: 'Written exam prep' },
+  { value: 'ssb_prep', label: 'SSB prep' },
+  { value: 'conference_out', label: 'Conference out' },
+  { value: 'recommended', label: 'Recommended' },
+  { value: 'medical', label: 'Medical stage' },
+];
+
+const SERVICES: Array<{ value: string; label: string }> = [
+  { value: 'army', label: 'Army' },
+  { value: 'navy', label: 'Navy' },
+  { value: 'air_force', label: 'Air Force' },
+  { value: 'multiple', label: 'Multiple' },
 ];
 
 export type OnboardingScreenProps = {
-  /** Called after local onboarding is persisted (RootNavigator remounts App). */
+  /** Called after server + local onboarding is persisted. */
   onComplete?: () => void;
 };
 
 /**
- * Multi-step aspirant onboarding (ONB-002 → ONB-006).
+ * Multi-step aspirant onboarding — required server fields + optional institute code.
  */
 export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
   const theme = useTheme();
   const user = useAuthStore((state) => state.user);
+  const token = useAuthStore((state) => state.accessToken);
+  const setUser = useAuthStore((state) => state.setUser);
 
   const initialGoal = useMemo(() => {
     const fromUser = user?.examGoal;
-    if (
-      fromUser &&
-      EXAM_GOAL_OPTIONS.some((option) => option.value === fromUser)
-    ) {
-      return fromUser as ExamGoalValue;
+    if (fromUser && isExamGoalValue(fromUser)) {
+      return fromUser;
     }
     return '' as ExamGoalValue | '';
   }, [user?.examGoal]);
 
   const [step, setStep] = useState(0);
   const [examGoal, setExamGoal] = useState<ExamGoalValue | ''>(initialGoal);
+  const [preferredService, setPreferredService] = useState(
+    initialGoal ? serviceFromExam(initialGoal) : '',
+  );
   const [instituteCode, setInstituteCode] = useState('');
   const [skippedInstitute, setSkippedInstitute] = useState(false);
   const [attemptDate, setAttemptDate] = useState('');
   const [prepStage, setPrepStage] = useState<PrepStage | ''>('');
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
 
-  const finish = (didSkipInstitute: boolean) => {
-    if (!user?.id) {
+  const finish = async (didSkipInstitute: boolean) => {
+    const defence = isDefenceExam(examGoal);
+    const service = defence ? preferredService : preferredService || 'multiple';
+    if (!user?.id || !token || !examGoal || !prepStage || (defence && !service)) {
       return;
     }
 
-    completeOnboarding({
-      userId: user.id,
-      examGoal,
-      instituteCode: didSkipInstitute
-        ? ''
-        : instituteCode.trim().toUpperCase(),
-      skippedInstituteCode: didSkipInstitute || !instituteCode.trim(),
+    const defenceGoal = defenceGoalFromService(service);
+    const answers = {
+      examGoals: [examGoal],
+      defenceGoals: [defenceGoal],
+      preferredService: service,
+      preparationStage: prepStage,
       attemptDate: attemptDate.trim(),
-      prepStage,
-      completedAt: new Date().toISOString(),
-    });
-    showToast.success('Welcome aboard', 'Your command center is ready.');
-    onComplete?.();
+    };
+
+    setBusy(true);
+    try {
+      const code = didSkipInstitute
+        ? ''
+        : instituteCode.trim().toUpperCase();
+      const result = await onboardingApi.complete(
+        token,
+        answers,
+        code ? { instituteCode: code } : undefined,
+      );
+      if (result.user) {
+        setUser(result.user);
+      }
+
+      completeOnboarding({
+        userId: user.id,
+        examGoal,
+        instituteCode: code,
+        skippedInstituteCode: didSkipInstitute || !code,
+        attemptDate: attemptDate.trim(),
+        prepStage,
+        preferredService: service,
+        defenceGoal,
+        completedAt: new Date().toISOString(),
+      });
+
+      showToast.success('Welcome aboard', 'Your prep profile is saved.');
+      onComplete?.();
+    } catch (err) {
+      showErrorToast(err, 'Could not save onboarding.', 'Onboarding');
+      setError('Could not save. Check your connection and try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const skipAll = async () => {
+    if (!token || !user?.id) {
+      return;
+    }
+    setBusy(true);
+    try {
+      const result = await onboardingApi.skip(token);
+      if (result.user) {
+        setUser(result.user);
+      }
+      completeOnboarding({
+        userId: user.id,
+        examGoal: examGoal || '',
+        instituteCode: '',
+        skippedInstituteCode: true,
+        attemptDate: '',
+        prepStage: '',
+        preferredService: '',
+        defenceGoal: '',
+        completedAt: new Date().toISOString(),
+      });
+      showToast.info('Skipped for now', 'You can refine goals later on web.');
+      onComplete?.();
+    } catch (err) {
+      showErrorToast(err, 'Could not skip onboarding.', 'Onboarding');
+    } finally {
+      setBusy(false);
+    }
   };
 
   const goNext = () => {
     setError(null);
 
-    if (step === 0 && !examGoal) {
-      const message = 'Select your primary exam goal.';
-      setError(message);
-      showToast.warning('Almost there', message);
+    if (step === 0) {
+      if (!examGoal) {
+        const message = 'Choose what you want to learn.';
+        setError(message);
+        showToast.warning('Almost there', message);
+        return;
+      }
+      if (isDefenceExam(examGoal) && !preferredService) {
+        setPreferredService(serviceFromExam(examGoal));
+      }
+      if (!isDefenceExam(examGoal) && !preferredService) {
+        setPreferredService('multiple');
+      }
+      setStep(1);
       return;
     }
 
@@ -101,6 +190,8 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
         showToast.warning('Invalid code', message);
         return;
       }
+      setStep(2);
+      return;
     }
 
     if (step === 2) {
@@ -116,11 +207,8 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
         showToast.warning('Invalid date', message);
         return;
       }
-      finish(skippedInstitute || !instituteCode.trim());
-      return;
+      void finish(skippedInstitute || !instituteCode.trim());
     }
-
-    setStep((prev) => prev + 1);
   };
 
   return (
@@ -135,17 +223,17 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
       <BrandLogo align="center" size="auth" />
       <AppText style={styles.heading} variant="subtitle">
         {step === 0
-          ? 'Your exam goal'
+          ? 'What you want to learn'
           : step === 1
             ? 'Institute code'
             : 'Prep plan'}
       </AppText>
       <AppText color="secondary" style={styles.copy} variant="body">
         {step === 0
-          ? 'Tell us what you are preparing for so we can personalize your home.'
+          ? 'We save this on your account so home, mentor, and courses stay personal.'
           : step === 1
-            ? 'If a coaching institute shared a BIGB code, enter it to link your account. You can skip.'
-            : 'Optional attempt date and where you are in prep.'}
+            ? 'Optional. Saved on this phone for now — you can skip.'
+            : 'Where you are in prep. This syncs to your BIGB profile.'}
       </AppText>
 
       <AppText color="muted" style={styles.step} variant="caption">
@@ -153,32 +241,50 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
       </AppText>
 
       {step === 0 ? (
-        <View style={styles.chips}>
-          {EXAM_GOAL_OPTIONS.map((option) => {
-            const selected = examGoal === option.value;
-            return (
-              <Pressable
-                key={option.value}
-                onPress={() => setExamGoal(option.value)}
-                style={[
-                  styles.chip,
-                  {
-                    backgroundColor: selected
-                      ? theme.colors.primaryMuted
-                      : theme.colors.surface,
-                    borderColor: selected
-                      ? theme.colors.primary
-                      : theme.colors.border,
-                  },
-                ]}>
-                <AppText
-                  color={selected ? 'brand' : 'primary'}
-                  variant="label">
-                  {option.label}
-                </AppText>
-              </Pressable>
-            );
-          })}
+        <View style={styles.block}>
+          <SubjectPicker
+            onToggle={(value) => {
+              setExamGoal(value);
+              setPreferredService(
+                isDefenceExam(value) ? serviceFromExam(value) : 'multiple',
+              );
+            }}
+            selected={examGoal ? [examGoal] : []}
+          />
+          {isDefenceExam(examGoal) ? (
+            <>
+              <AppText color="secondary" style={styles.serviceLabel} variant="caption">
+                Preferred service
+              </AppText>
+              <View style={styles.chips}>
+                {SERVICES.map((option) => {
+                  const selected = preferredService === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      onPress={() => setPreferredService(option.value)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: selected
+                            ? theme.colors.primary
+                            : theme.colors.surface,
+                          borderColor: selected
+                            ? theme.colors.primary
+                            : theme.colors.border,
+                        },
+                      ]}>
+                      <AppText
+                        color={selected ? 'inverse' : 'primary'}
+                        variant="label">
+                        {option.label}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
         </View>
       ) : null}
 
@@ -242,11 +348,12 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
       ) : null}
 
       <View style={styles.actions}>
-        <Button fullWidth onPress={goNext}>
+        <Button fullWidth loading={busy} onPress={goNext}>
           {step === 2 ? 'Finish & open home' : 'Continue'}
         </Button>
         {step === 1 ? (
           <Button
+            disabled={busy}
             fullWidth
             onPress={() => {
               setInstituteCode('');
@@ -257,8 +364,17 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
             Skip for now
           </Button>
         ) : null}
+        {step === 0 ? (
+          <Button disabled={busy} fullWidth loading={busy} onPress={() => void skipAll()} variant="ghost">
+            Skip onboarding
+          </Button>
+        ) : null}
         {step > 0 ? (
-          <Button fullWidth onPress={() => setStep((s) => s - 1)} variant="ghost">
+          <Button
+            disabled={busy}
+            fullWidth
+            onPress={() => setStep((s) => s - 1)}
+            variant="ghost">
             Back
           </Button>
         ) : null}
@@ -290,6 +406,12 @@ const styles = StyleSheet.create({
   step: {
     textAlign: 'center',
     marginBottom: vs(4),
+  },
+  block: {
+    gap: ms(10),
+  },
+  serviceLabel: {
+    marginTop: vs(6),
   },
   chips: {
     flexDirection: 'row',

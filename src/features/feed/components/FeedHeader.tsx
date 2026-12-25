@@ -1,9 +1,10 @@
 /**
- * Feed header — official lockup, alerts, inbox.
+ * Feed header — brand left; News + Search + Bell + Messages right.
+ * AI stays on the center Mentor FAB so it never covers the logo.
  */
 
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Bell, MessageCircle, Search } from 'lucide-react-native';
+import { Bell, MessageCircle, Newspaper, Search } from 'lucide-react-native';
 
 import { fontSize, ms, s } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
@@ -13,17 +14,19 @@ import { ScreenHeader } from '@/shared/ui/ScreenHeader';
 export type FeedHeaderProps = {
   unreadNotifications?: number;
   unreadMessages?: number;
+  onOpenNews: () => void;
   onOpenNotifications: () => void;
   onOpenMessages: () => void;
   onOpenSearch: () => void;
 };
 
 /**
- * Sticky top chrome for the public community feed. Badges show only real unread counts.
+ * Sticky top chrome. News is a first-class header action; AI is not.
  */
 export function FeedHeader({
   unreadNotifications = 0,
   unreadMessages = 0,
+  onOpenNews,
   onOpenNotifications,
   onOpenMessages,
   onOpenSearch,
@@ -37,58 +40,76 @@ export function FeedHeader({
       </View>
 
       <View style={styles.actions}>
-        <Pressable
+        <HeaderIcon
+          accessibilityLabel="News"
+          onPress={onOpenNews}
+          borderColor={theme.colors.border}
+          backgroundColor={theme.colors.background}>
+          <Newspaper color={theme.colors.text} size={ms(17)} strokeWidth={2} />
+        </HeaderIcon>
+        <HeaderIcon
           accessibilityLabel="Search"
-          accessibilityRole="button"
           onPress={onOpenSearch}
-          style={({ pressed }) => [
-            styles.iconBtn,
-            {
-              backgroundColor: theme.colors.background,
-              borderColor: theme.colors.border,
-              opacity: pressed ? 0.85 : 1,
-            },
-          ]}>
-          <Search color={theme.colors.text} size={ms(18)} strokeWidth={2} />
-        </Pressable>
-        <Pressable
+          borderColor={theme.colors.border}
+          backgroundColor={theme.colors.background}>
+          <Search color={theme.colors.text} size={ms(17)} strokeWidth={2} />
+        </HeaderIcon>
+        <HeaderIcon
           accessibilityLabel={
             unreadNotifications > 0
               ? `Notifications, ${unreadNotifications} unread`
               : 'Notifications'
           }
-          accessibilityRole="button"
           onPress={onOpenNotifications}
-          style={({ pressed }) => [
-            styles.iconBtn,
-            {
-              backgroundColor: theme.colors.background,
-              borderColor: theme.colors.border,
-              opacity: pressed ? 0.85 : 1,
-            },
-          ]}>
-          <Bell color={theme.colors.text} size={ms(18)} strokeWidth={2} />
+          borderColor={theme.colors.border}
+          backgroundColor={theme.colors.background}>
+          <Bell color={theme.colors.text} size={ms(17)} strokeWidth={2} />
           <CountBadge count={unreadNotifications} color={theme.colors.danger} />
-        </Pressable>
-        <Pressable
+        </HeaderIcon>
+        <HeaderIcon
           accessibilityLabel={
             unreadMessages > 0 ? `Messages, ${unreadMessages} unread` : 'Messages'
           }
-          accessibilityRole="button"
           onPress={onOpenMessages}
-          style={({ pressed }) => [
-            styles.iconBtn,
-            {
-              backgroundColor: theme.colors.background,
-              borderColor: theme.colors.border,
-              opacity: pressed ? 0.85 : 1,
-            },
-          ]}>
-          <MessageCircle color={theme.colors.text} size={ms(18)} strokeWidth={2} />
+          borderColor={theme.colors.border}
+          backgroundColor={theme.colors.background}>
+          <MessageCircle color={theme.colors.text} size={ms(17)} strokeWidth={2} />
           <CountBadge count={unreadMessages} color={theme.colors.danger} />
-        </Pressable>
+        </HeaderIcon>
       </View>
     </ScreenHeader>
+  );
+}
+
+function HeaderIcon({
+  children,
+  onPress,
+  accessibilityLabel,
+  borderColor,
+  backgroundColor,
+}: {
+  children: React.ReactNode;
+  onPress: () => void;
+  accessibilityLabel: string;
+  borderColor: string;
+  backgroundColor: string;
+}) {
+  return (
+    <Pressable
+      accessibilityLabel={accessibilityLabel}
+      accessibilityRole="button"
+      hitSlop={ms(4)}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.iconBtn,
+        {
+          backgroundColor,
+          borderColor,
+          opacity: pressed ? 0.85 : 1,
+        },
+      ]}>
+      {children}
+    </Pressable>
   );
 }
 
@@ -108,23 +129,27 @@ function CountBadge({ count, color }: { count: number; color: string }) {
 const styles = StyleSheet.create({
   row: {
     justifyContent: 'space-between',
+    gap: s(12),
   },
   brand: {
-    flex: 1,
-    marginRight: s(12),
+    flexShrink: 1,
+    flexGrow: 0,
     justifyContent: 'center',
+    maxWidth: s(132),
+    minWidth: 0,
   },
   actions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: ms(8),
+    gap: ms(6),
     flexShrink: 0,
+    marginLeft: 'auto',
   },
   iconBtn: {
-    width: ms(40),
-    height: ms(40),
-    borderRadius: ms(20),
-    borderWidth: 1,
+    width: ms(34),
+    height: ms(34),
+    borderRadius: ms(17),
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -133,7 +158,7 @@ const styles = StyleSheet.create({
     top: -ms(3),
     right: -ms(3),
     minWidth: ms(18),
-    height: ms(18),
+    minHeight: ms(18),
     borderRadius: ms(9),
     paddingHorizontal: ms(4),
     borderWidth: 1.5,
@@ -144,6 +169,6 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: fontSize(10),
     lineHeight: fontSize(12),
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
 });

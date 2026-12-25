@@ -13,7 +13,7 @@ import { maskMobileNumber } from '@/features/auth/lib/format-mobile';
 import { FEATURE_FLAGS } from '@/shared/constants';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, BrandLogo, Screen, ScreenHeader } from '@/shared/ui';
+import { AppText, BrandLogo, KeyboardAwareScrollView, Screen, ScreenHeader } from '@/shared/ui';
 
 export type OtpScreenProps = NativeStackScreenProps<AuthStackParamList, 'Otp'>;
 
@@ -57,7 +57,7 @@ export function OtpScreen({ navigation, route }: OtpScreenProps) {
       return 'We emailed a 6-digit code. After this, your institute stays under review until BIGB Admin approves.';
     }
     if (joinType === 'defence_officer') {
-      return 'We emailed a 6-digit code. After this, your officer application stays under review until approval.';
+      return 'We emailed a 6-digit code. After this, your mentor application stays under review until approval.';
     }
     if (joinType === 'educator') {
       return 'We emailed a 6-digit code. After this, your educator application stays under review until BIGB Admin approves.';
@@ -83,7 +83,9 @@ export function OtpScreen({ navigation, route }: OtpScreenProps) {
         <BrandLogo size="auth" />
       </ScreenHeader>
 
-      <View style={styles.content}>
+      <KeyboardAwareScrollView
+        contentContainerStyle={styles.content}
+        showsVerticalScrollIndicator={false}>
         <AppText style={styles.headline} variant="title" weight="bold">
           {headline}
         </AppText>
@@ -257,7 +259,7 @@ export function OtpScreen({ navigation, route }: OtpScreenProps) {
             </View>
           </View>
         )}
-      </View>
+      </KeyboardAwareScrollView>
     </Screen>
   );
 }
@@ -276,7 +278,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   content: {
-    flex: 1,
+    flexGrow: 1,
     paddingHorizontal: s(24),
     paddingTop: vs(12),
     paddingBottom: vs(28),

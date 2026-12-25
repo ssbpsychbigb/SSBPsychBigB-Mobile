@@ -169,14 +169,14 @@ const styles = StyleSheet.create({
   },
   cell: {
     flex: 1,
-    height: ms(48),
+    minHeight: ms(48),
     maxWidth: s(48),
     borderWidth: 1,
     borderRadius: ms(12),
     textAlign: 'center',
     fontSize: fontSize(18),
     lineHeight: lineHeight(18, 1.22),
-    paddingVertical: 0,
+    paddingVertical: ms(8),
   },
   cellDisabled: {
     opacity: 0.6,

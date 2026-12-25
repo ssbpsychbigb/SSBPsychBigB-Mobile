@@ -36,6 +36,9 @@ import {
 import type { RootStackParamList } from '@/app/navigation/types';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { chatApi } from '@/features/message/api/chat.api';
+import { dayBriefApi } from '@/features/feed/api/feed.api';
+import { DayBriefViewer } from '@/features/feed/components/DayBriefViewer';
+import type { DayBriefItem, DayBriefTray } from '@/features/feed/types/feed.types';
 import { FeedMediaViewer } from '@/features/feed/components/FeedMediaViewer';
 import { ChatBubble } from '@/features/message/components/ChatBubble';
 import { ChatComposer } from '@/features/message/components/ChatComposer';
@@ -77,6 +80,7 @@ export function ChatThreadScreen({ navigation, route }: Props) {
     name,
     username: usernameParam,
     initialDraft,
+    briefId: pendingBriefId,
   } = route.params;
   const token = useAuthStore((state) => state.accessToken);
   const selfId = useAuthStore((state) => state.user?.id);
@@ -86,7 +90,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
     if (initialDraft) {
       setDraft(initialDraft);
     }
-  }, [conversationId, initialDraft]);
+    setAttachBriefId(pendingBriefId);
+  }, [conversationId, initialDraft, pendingBriefId]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [deleteConfirm, setDeleteConfirm] = useState(false);
@@ -94,6 +99,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
   const [editingMessage, setEditingMessage] = useState<ThreadMessage | null>(null);
   const [deleteMessageOpen, setDeleteMessageOpen] = useState(false);
   const [imageViewerUri, setImageViewerUri] = useState<string | null>(null);
+  const [storyTray, setStoryTray] = useState<DayBriefTray | null>(null);
+  const [attachBriefId, setAttachBriefId] = useState(pendingBriefId);
   const typingIds = useTypingStore(
     (state) => state.byConversation[conversationId] || EMPTY_TYPING,
   );
@@ -246,8 +253,8 @@ export function ChatThreadScreen({ navigation, route }: Props) {
   });
 
   const reportMutation = useMutation({
-    mutationFn: (reason: string) =>
-      chatApi.reportAndBlock(conversationId, { reason }, token as string),
+    mutationFn: (input: { reason: string; note?: string }) =>
+      chatApi.reportAndBlock(conversationId, input, token as string),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: chatKeys.all });
       setReportOpen(false);
@@ -424,10 +431,12 @@ export function ChatThreadScreen({ navigation, route }: Props) {
         conversationId,
         body: input.body,
         attachment: input.attachment,
+        briefId: attachBriefId,
         token: token as string,
       }),
     onSuccess: () => {
       setDraft('');
+      setAttachBriefId(undefined);
       void queryClient.invalidateQueries({
         queryKey: chatKeys.messages(conversationId),
       });
@@ -648,6 +657,31 @@ export function ChatThreadScreen({ navigation, route }: Props) {
                 message={item}
                 onImagePress={setImageViewerUri}
                 onLongPress={setActionMessage}
+                onOpenPost={(postId) => navigation.navigate('PostDetail', { postId })}
+                onOpenStory={(briefId) => {
+                  if (!token) {
+                    return;
+                  }
+                  void dayBriefApi
+                    .get(token, briefId)
+                    .then((brief: DayBriefItem) => {
+                      setStoryTray({
+                        creatorId: brief.creator?.id || '',
+                        name: brief.creator?.name || 'Story',
+                        username: brief.creator?.username,
+                        avatarUrl: brief.creator?.avatarUrl,
+                        isSelf: Boolean(selfId && brief.creator?.id === selfId),
+                        unseen: false,
+                        items: [brief],
+                      });
+                    })
+                    .catch(() => {
+                      showToast.info(
+                        'Story unavailable',
+                        'This story ended, or you cannot view it.',
+                      );
+                    });
+                }}
                 onPress={() => {
                   if (actionMessage) {
                     setActionMessage(null);
@@ -782,7 +816,7 @@ export function ChatThreadScreen({ navigation, route }: Props) {
       <ChatReportSheet
         busy={reportMutation.isPending}
         onClose={() => setReportOpen(false)}
-        onSubmit={(reason) => reportMutation.mutate(reason)}
+        onSubmit={(reason, note) => reportMutation.mutate({ reason, note })}
         peerName={title}
         visible={reportOpen}
       />
@@ -812,6 +846,14 @@ export function ChatThreadScreen({ navigation, route }: Props) {
         uris={imageViewerUri ? [imageViewerUri] : []}
         visible={Boolean(imageViewerUri)}
       />
+      {storyTray ? (
+        <DayBriefViewer
+          onClose={() => setStoryTray(null)}
+          startBriefId={storyTray.items[0]?.id || null}
+          trays={[storyTray]}
+          visible
+        />
+      ) : null}
     </Screen>
   );
 }

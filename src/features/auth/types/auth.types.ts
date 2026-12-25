@@ -67,6 +67,12 @@ export type EducatorProfileSummary = {
   reviewedAt?: string;
 };
 
+export type OnboardingStatus =
+  | 'pending'
+  | 'in_progress'
+  | 'completed'
+  | 'skipped';
+
 export type AuthUser = {
   id: string;
   mobileNumber: string;
@@ -82,6 +88,16 @@ export type AuthUser = {
   verificationLevel: number;
   examGoal?: string;
   examGoals?: string[];
+  defenceGoals?: string[];
+  preparationStage?: string;
+  preferredService?: string;
+  attemptDate?: string | null;
+  onboarding?: {
+    status: OnboardingStatus;
+    step?: string;
+    completedAt?: string | null;
+    skippedAt?: string | null;
+  };
   profilePhotoPath?: string;
   instituteName?: string;
   instituteLogoPath?: string;
@@ -97,6 +113,8 @@ export type AuthUser = {
   instituteId?: string;
   invitedByUserId?: string;
   instituteCode?: string;
+  referredInstituteId?: string;
+  referredInstituteCode?: string;
   activeProfileId?: string;
   activeProfile?: EducatorProfileSummary | null;
   profiles?: EducatorProfileSummary[];

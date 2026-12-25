@@ -1,1 +1,1 @@
-export { HomeScreen } from './screens/HomeScreen';
+export { HomeScreen, showsStudentMySpace } from './screens/HomeScreen';

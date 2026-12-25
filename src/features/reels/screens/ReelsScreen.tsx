@@ -6,7 +6,6 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
-  Share,
   StyleSheet,
   TextInput,
   useWindowDimensions,
@@ -25,6 +24,7 @@ import { toMultipartFilePart } from '@/features/auth/lib/upload-asset';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import type { PickedAsset } from '@/features/auth/types/register-form';
 import { feedApi } from '@/features/feed/api/feed.api';
+import { usePostShare } from '@/features/feed/components/PostShareProvider';
 import { profilePostKeys } from '@/features/profile/api/profile.api';
 import { EditPostSheet, type EditPostTarget } from '@/features/feed/components/EditPostSheet';
 import { FeedCommentsSheet } from '@/features/feed/components/FeedCommentsSheet';
@@ -134,6 +134,7 @@ export function ReelsScreen() {
   const { setReelsPlayerOpen } = useAppTabsActions();
   const { reelComposeNonce } = useAppTabsState();
   const goRoot = useRootNavigate();
+  const { openShare } = usePostShare();
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
   const session = accessToken || 'guest';
@@ -294,6 +295,7 @@ export function ReelsScreen() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: bookmarkKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['saved-library'] });
     },
   });
 
@@ -362,17 +364,7 @@ export function ReelsScreen() {
   };
 
   const shareReel = (postId: string) => {
-    void (async () => {
-      try {
-        const payload = await feedApi.sharePost(postId, accessToken as string);
-        await Share.share({
-          message: payload.targets.copy || payload.url,
-          url: payload.url,
-        });
-      } catch (error) {
-        showErrorToast(error, 'Could not share this reel.', 'Reels');
-      }
-    })();
+    openShare(postId);
   };
 
   const tabBarInset = useTabBarInset();
@@ -507,7 +499,11 @@ export function ReelsScreen() {
         <ReelComposeSheet
           busy={composeMutation.isPending}
           onClose={() => setComposeOpen(false)}
-          onSubmit={(input) => composeMutation.mutate(input)}
+          onSubmit={(input) => {
+            if (!composeMutation.isPending) {
+              composeMutation.mutate(input);
+            }
+          }}
           visible={composeOpen}
         />
         <JoinToContinueSheet
@@ -666,7 +662,11 @@ export function ReelsScreen() {
       <ReelComposeSheet
         busy={composeMutation.isPending}
         onClose={() => setComposeOpen(false)}
-        onSubmit={(input) => composeMutation.mutate(input)}
+        onSubmit={(input) => {
+          if (!composeMutation.isPending) {
+            composeMutation.mutate(input);
+          }
+        }}
         visible={composeOpen}
       />
       <JoinToContinueSheet

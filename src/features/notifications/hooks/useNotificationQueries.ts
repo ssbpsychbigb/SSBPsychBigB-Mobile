@@ -11,13 +11,18 @@ import {
 } from '@tanstack/react-query';
 
 import { notificationsApi } from '@/features/notifications/api/notifications.api';
-import type { NotificationPage } from '@/features/notifications/types/notification.types';
+import type {
+  NotificationCategory,
+  NotificationPage,
+  NotificationPreferences,
+} from '@/features/notifications/types/notification.types';
 import { showErrorToast } from '@/shared/ui/toast';
 
 export const notificationKeys = {
   all: ['notifications'] as const,
   list: (session: string) => [...notificationKeys.all, 'list', session] as const,
   unread: (session: string) => [...notificationKeys.all, 'unread', session] as const,
+  prefs: (session: string) => [...notificationKeys.all, 'prefs', session] as const,
 };
 
 export function useNotificationsQuery(token: string | null) {
@@ -132,6 +137,47 @@ export function useMarkAllNotificationsRead(token: string | null) {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: notificationKeys.all });
+    },
+  });
+}
+
+export function useNotificationPreferencesQuery(token: string | null) {
+  return useQuery({
+    queryKey: notificationKeys.prefs(token || 'guest'),
+    enabled: Boolean(token),
+    queryFn: () => notificationsApi.getPreferences(token as string),
+    staleTime: 30_000,
+  });
+}
+
+export function useUpdateNotificationPreferences(token: string | null) {
+  const queryClient = useQueryClient();
+  const session = token || 'guest';
+
+  return useMutation({
+    mutationFn: (categories: Partial<Record<NotificationCategory, boolean>>) =>
+      notificationsApi.updatePreferences(token as string, { categories }),
+    onMutate: async (categories) => {
+      await queryClient.cancelQueries({ queryKey: notificationKeys.prefs(session) });
+      const previous = queryClient.getQueryData<NotificationPreferences>(
+        notificationKeys.prefs(session),
+      );
+      if (previous) {
+        queryClient.setQueryData<NotificationPreferences>(notificationKeys.prefs(session), {
+          ...previous,
+          categories: { ...previous.categories, ...categories },
+        });
+      }
+      return { previous };
+    },
+    onError: (error, _categories, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData(notificationKeys.prefs(session), context.previous);
+      }
+      showErrorToast(error, 'Could not update notification preferences.', 'Alerts');
+    },
+    onSuccess: (next) => {
+      queryClient.setQueryData(notificationKeys.prefs(session), next);
     },
   });
 }

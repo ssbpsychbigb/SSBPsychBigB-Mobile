@@ -1,5 +1,5 @@
 /**
- * Learner + payment course APIs. Never call `/courses/studio/*` from mobile.
+ * Learner + payment course APIs. Studio reads live in the institute client.
  */
 
 import { apiRequest } from '@/shared/api/client';
@@ -38,6 +38,17 @@ export const courseApi = {
     if (params.difficulty && params.difficulty !== 'all') {
       search.set('difficulty', params.difficulty);
     }
+    if (params.entryLevel && params.entryLevel !== 'all') {
+      search.set('entryLevel', params.entryLevel);
+    }
+    if (params.service && params.service !== 'all') {
+      search.set('service', params.service);
+    }
+    if (params.subject && params.subject !== 'all') {
+      search.set('subject', params.subject);
+    }
+    if (params.instituteId) search.set('instituteId', params.instituteId);
+    if (params.instructorId) search.set('instructorId', params.instructorId);
     if (params.sort) search.set('sort', params.sort);
     if (params.cursor) search.set('cursor', params.cursor);
     if (params.limit) search.set('limit', String(params.limit));

@@ -2,14 +2,14 @@
  * Display helpers for network cards.
  */
 
-import { EXAM_GOAL_OPTIONS } from '@/features/auth/constants/exam-goals';
+import {
+  examGoalLabel as sharedExamGoalLabel,
+  isDefenceExam,
+} from '@/features/auth/constants/exam-goals';
 import type { NetworkMember } from '@/features/network/types/network.types';
 
 export function examGoalLabel(value?: string): string {
-  if (!value) {
-    return '';
-  }
-  return EXAM_GOAL_OPTIONS.find((option) => option.value === value)?.label || value;
+  return sharedExamGoalLabel(value);
 }
 
 export function followCtaLabel(following: boolean, followsYou: boolean): string {
@@ -57,7 +57,9 @@ export function suggestionWhy(person: NetworkMember & { city?: string; reason?: 
   }
   const exam = examGoalLabel(person.examGoal);
   if (exam) {
-    return `Preparing for ${exam}`;
+    return isDefenceExam(person.examGoal)
+      ? `Preparing for ${exam}`
+      : `Learning ${exam}`;
   }
   if (person.city) {
     return person.city;

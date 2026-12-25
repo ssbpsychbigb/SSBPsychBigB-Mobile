@@ -26,7 +26,7 @@ import type { PrepReelPreview } from '@/features/reels/data/reels-preview';
 import { getReelVideoSource } from '@/features/reels/lib/reel-video-source';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useScreenTopPadding } from '@/shared/lib/safe-area';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarInitials } from '@/shared/ui';
 
 const INK = '#FFFFFF';
 const ICON_SIZE = ms(28);
@@ -200,9 +200,7 @@ export function ReelStage({
               onPress={onAuthorPress}
               style={styles.identityHit}>
               <View style={[styles.avatar, { backgroundColor: reel.color }]}>
-                <AppText color="inverse" variant="caption" weight="semibold">
-                  {getUserInitials(reel.author)}
-                </AppText>
+                <AvatarInitials label={getUserInitials(reel.author)} size={ms(36)} />
               </View>
               <View style={styles.identityCopy}>
                 <AppText color="inverse" numberOfLines={1} style={styles.author} weight="bold">
@@ -406,6 +404,7 @@ const styles = StyleSheet.create({
     borderColor: INK,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   identityCopy: {
     flex: 1,
@@ -474,7 +473,7 @@ const styles = StyleSheet.create({
     opacity: 0.75,
   },
   railLabel: {
-    includeFontPadding: false,
+    includeFontPadding: true,
     fontSize: fontSize(11),
     textShadowColor: 'rgba(0,0,0,0.55)',
     textShadowOffset: { width: 0, height: 1 },

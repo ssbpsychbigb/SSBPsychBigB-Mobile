@@ -24,6 +24,9 @@ export type InstituteTeamMember = Omit<AuthUser, 'accountStatus' | 'role'> & {
   joinSource?: 'institute_hire' | 'educator_request' | 'legacy_invite' | '';
   examGoals?: string[];
   profilePhotoPath?: string;
+  customRoleId?: string;
+  customRoleName?: string;
+  assignedCourses?: { id: string; title: string; status: string }[];
   leaveReason?: string;
   leaveStartsAt?: string;
   leaveEndsAt?: string;
@@ -218,7 +221,104 @@ export function isPendingResignRequest(
 
 export type InstituteHrDecision = 'accept' | 'reject';
 
+export type InstituteCustomRole = {
+  id: string;
+  name: string;
+  description?: string;
+  permissions: string[];
+  createdAt?: string;
+  updatedAt?: string;
+};
+
+export type InstitutePermissionMeta = {
+  code: string;
+  label: string;
+  description: string;
+  group: string;
+};
+
+export type InstituteRolePreset = {
+  id: string;
+  name: string;
+  description: string;
+  permissions: string[];
+};
+
+export type InstitutePermissionCatalog = {
+  permissions: InstitutePermissionMeta[];
+  roleDefaults: Record<string, string[]>;
+  assignableRoles: string[];
+  rolePresets?: InstituteRolePreset[];
+};
+
+export type InstituteAuditItem = {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  meta?: Record<string, unknown>;
+  createdAt: string | null;
+  actor?: { id: string; name: string } | null;
+};
+
 export const instituteTeamApi = {
+  catalog(token: string): Promise<InstitutePermissionCatalog> {
+    return apiRequest<InstitutePermissionCatalog>('/institute/team/catalog', {
+      method: 'GET',
+      token,
+    });
+  },
+
+  audit(token: string): Promise<{ items: InstituteAuditItem[] }> {
+    return apiRequest<{ items: InstituteAuditItem[] }>('/institute/team/audit', {
+      method: 'GET',
+      token,
+    });
+  },
+
+  listCustomRoles(token: string): Promise<InstituteCustomRole[]> {
+    return apiRequest<InstituteCustomRole[]>('/institute/team/roles', {
+      method: 'GET',
+      token,
+    });
+  },
+
+  createCustomRole(
+    token: string,
+    input: { name: string; description?: string; permissions: string[] },
+  ): Promise<InstituteCustomRole> {
+    return apiRequest<InstituteCustomRole>('/institute/team/roles', {
+      method: 'POST',
+      token,
+      body: input,
+    });
+  },
+
+  updateCustomRole(
+    token: string,
+    roleId: string,
+    input: { name?: string; description?: string; permissions?: string[] },
+  ): Promise<InstituteCustomRole> {
+    return apiRequest<InstituteCustomRole>(`/institute/team/roles/${roleId}`, {
+      method: 'PATCH',
+      token,
+      body: input,
+    });
+  },
+
+  deleteCustomRole(
+    token: string,
+    roleId: string,
+  ): Promise<{ id: string; deleted: boolean }> {
+    return apiRequest<{ id: string; deleted: boolean }>(
+      `/institute/team/roles/${roleId}`,
+      {
+        method: 'DELETE',
+        token,
+      },
+    );
+  },
+
   getCode(token: string): Promise<InstituteCodeInfo> {
     return apiRequest<InstituteCodeInfo>('/institute/team/code', {
       method: 'GET',

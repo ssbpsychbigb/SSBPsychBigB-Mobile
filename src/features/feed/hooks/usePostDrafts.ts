@@ -5,6 +5,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { feedApi } from '@/features/feed/api/feed.api';
+import type { FeedComposeInput } from '@/features/feed/components/FeedComposeSheet';
+import { payloadFromCompose } from '@/features/feed/lib/compose-post-payload';
 import {
   resolveComposeMedia,
   type ComposeMediaItem,
@@ -15,8 +17,7 @@ export const draftKeys = {
   list: (session: string) => [...draftKeys.all, 'list', session] as const,
 };
 
-export type SaveDraftInput = {
-  content: string;
+export type SaveDraftInput = FeedComposeInput & {
   media: ComposeMediaItem[];
   draftId?: string | null;
 };
@@ -39,14 +40,27 @@ export function usePostDrafts(token: string | null | undefined, enabled: boolean
         throw new Error('Not signed in');
       }
       const media = await resolveComposeMedia(input.media, token);
+      const payload = payloadFromCompose(input, media);
       if (input.draftId) {
-        return feedApi.updatePost(input.draftId, { content: input.content, media }, token);
+        return feedApi.updatePost(
+          input.draftId,
+          {
+            content: payload.content,
+            media,
+            type: payload.type,
+            poll: payload.poll,
+            question: payload.question,
+            isAskMentor: payload.isAskMentor,
+            achievement: payload.achievement,
+            postedAsInstitute: payload.postedAsInstitute,
+            postedAsInstituteId: payload.postedAsInstituteId,
+          },
+          token,
+        );
       }
       return feedApi.createPost(
         {
-          content: input.content,
-          visibility: 'public',
-          categories: ['motivation'],
+          ...payload,
           media,
           status: 'draft',
         },

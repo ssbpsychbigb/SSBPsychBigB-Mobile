@@ -2,7 +2,6 @@
  * One notification — avatar + type badge, rich headline, preview, time and ⋯ options.
  */
 
-import { useState } from 'react';
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import {
   AtSign,
@@ -10,6 +9,7 @@ import {
   BookOpen,
   ClipboardCheck,
   Heart,
+  Inbox,
   Megaphone,
   MessageCircle,
   MoreHorizontal,
@@ -23,6 +23,10 @@ import {
 
 import { getUserInitials } from '@/features/home/lib/user-initials';
 import { compactTime } from '@/features/notifications/lib/group-notifications';
+import {
+  applicationLabel,
+  isApplicationNotification,
+} from '@/features/notifications/lib/notification-display';
 import type {
   AppNotification,
   NotificationKind,
@@ -30,7 +34,7 @@ import type {
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarFace } from '@/shared/ui';
 
 const BIGB_MARK = require('../../../shared/assets/brand/bigb-logo-mark.png');
 
@@ -49,6 +53,7 @@ export const KIND_STYLE: Record<NotificationKind, KindStyle> = {
   assessment: { Icon: ClipboardCheck, color: '#CC5800' },
   moderation: { Icon: ShieldAlert, color: '#DC2626' },
   group: { Icon: Users, color: '#1667CF' },
+  institute: { Icon: Inbox, color: '#0E2B50' },
 };
 
 const AVATAR_COLORS = ['#1351A1', '#1667CF', '#1877F2', '#CC5800', '#0E2B50', '#16A34A'];
@@ -81,10 +86,14 @@ export function NotificationAvatar({
   const theme = useTheme();
   const actor = item.actors[0];
   const isSystem = !actor || actor.kind === 'system';
+  const isInstitute = actor?.kind === 'institute';
   const { Icon, color } = KIND_STYLE[item.kind] || KIND_STYLE.broadcast;
   const photo = resolveUploadUrl(actor?.avatarPath);
-  const [photoFailed, setPhotoFailed] = useState(false);
-  const circle = { width: size, height: size, borderRadius: size / 2 };
+  const circle = {
+    width: size,
+    height: size,
+    borderRadius: isInstitute ? Math.round(size * 0.28) : size / 2,
+  };
   const badge = Math.round(size * 0.42);
 
   return (
@@ -103,12 +112,6 @@ export function NotificationAvatar({
             style={{ width: size * 1.14, height: size * 1.14 }}
           />
         </View>
-      ) : photo && !photoFailed ? (
-        <Image
-          onError={() => setPhotoFailed(true)}
-          source={{ uri: photo }}
-          style={[styles.avatar, circle, { backgroundColor: theme.colors.surface }]}
-        />
       ) : (
         <View
           style={[
@@ -116,9 +119,11 @@ export function NotificationAvatar({
             circle,
             { backgroundColor: avatarColor(actor?.id || actor?.name || item.id) },
           ]}>
-          <AppText color="inverse" style={{ fontSize: size * 0.34 }} weight="bold">
-            {getUserInitials(actor?.name)}
-          </AppText>
+          <AvatarFace
+            label={getUserInitials(actor?.name)}
+            size={size}
+            uri={photo}
+          />
         </View>
       )}
       <View
@@ -159,6 +164,7 @@ export function NotificationRow({
   const sentence = !isSystem && /^[a-z]/.test(item.headline);
   const quote = QUOTE_KINDS.has(item.kind) ? item.detail?.trim() : '';
   const detail = quote ? '' : item.detail?.trim();
+  const application = isApplicationNotification(item) ? applicationLabel(item) : '';
   const unreadBg = dark ? `${theme.palette.primary[900]}66` : theme.palette.primary[50];
 
   return (
@@ -199,6 +205,20 @@ export function NotificationRow({
             </AppText>
           )}
         </AppText>
+
+        {application ? (
+          <View
+            style={[
+              styles.appPill,
+              {
+                backgroundColor: dark ? theme.colors.primaryMuted : theme.palette.primary[50],
+              },
+            ]}>
+            <AppText color="brand" numberOfLines={1} style={styles.appPillLabel} weight="semibold">
+              {application}
+            </AppText>
+          </View>
+        ) : null}
 
         {quote ? (
           <AppText color="secondary" numberOfLines={2} style={styles.detail}>
@@ -300,6 +320,17 @@ const styles = StyleSheet.create({
   detail: {
     fontSize: fontSize(13),
     lineHeight: lineHeight(13, 1.4),
+  },
+  appPill: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    borderRadius: ms(8),
+    paddingHorizontal: s(8),
+    paddingVertical: vs(3),
+  },
+  appPillLabel: {
+    fontSize: fontSize(11),
+    lineHeight: lineHeight(11, 1.3),
   },
   followBack: {
     alignSelf: 'flex-start',

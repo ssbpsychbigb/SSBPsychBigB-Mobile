@@ -8,7 +8,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -29,10 +28,8 @@ import {
   AuthMobileInput,
   AuthTextInput,
 } from '@/features/auth/components/AuthFields';
-import {
-  EXAM_GOAL_OPTIONS,
-  type ExamGoalValue,
-} from '@/features/auth/constants/exam-goals';
+import { SubjectPicker } from '@/features/auth/components/SubjectPicker';
+import type { ExamGoalValue } from '@/features/auth/constants/exam-goals';
 import type { RegisterJoinType } from '@/features/auth/constants/register-join-types';
 import { REGISTER_JOIN_TYPES } from '@/features/auth/constants/register-join-types';
 import {
@@ -51,7 +48,7 @@ import type { PickedAsset } from '@/features/auth/types/register-form';
 import { APP_CONFIG } from '@/shared/constants/config';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, BrandLogo, Screen, ScreenHeader } from '@/shared/ui';
+import { AppText, BrandLogo, KeyboardAwareScrollView, Screen, ScreenHeader } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 export type RegisterScreenProps = NativeStackScreenProps<
@@ -78,12 +75,12 @@ function headerSubtitle(joinType: RegisterJoinType): string {
     return 'Your application will be reviewed by BIGB before activation.';
   }
   if (joinType === 'defence_officer') {
-    return 'Submit your details for verification as a defence mentor.';
+    return 'Submit your details for verification as a mentor.';
   }
   if (joinType === 'educator') {
     return 'Apply as a freelancer educator — BIGB verifies before you teach.';
   }
-  return 'Create your account to start preparing.';
+  return 'Create your account to start learning any subject.';
 }
 
 function submitLabel(joinType: RegisterJoinType): string {
@@ -91,7 +88,7 @@ function submitLabel(joinType: RegisterJoinType): string {
     return 'Apply as Institute';
   }
   if (joinType === 'defence_officer') {
-    return 'Apply as Officer';
+    return 'Apply as Mentor';
   }
   if (joinType === 'educator') {
     return 'Apply as Educator';
@@ -191,9 +188,7 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
       return fullName.trim().length >= 2 && Boolean(examGoal);
     }
     if (joinType === 'institute') {
-      return (
-        instituteName.trim().length >= 2 && Boolean(uploads.instituteLogo)
-      );
+      return instituteName.trim().length >= 2;
     }
     if (joinType === 'defence_officer') {
       return fullName.trim().length >= 2 && Boolean(uploads.officerIdDocument);
@@ -322,47 +317,6 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
     );
   };
 
-  const renderExamChips = (
-    selectedValues: ExamGoalValue[],
-    multi: boolean,
-  ) => (
-    <View style={styles.chipWrap}>
-      {EXAM_GOAL_OPTIONS.map((option) => {
-        const selected = selectedValues.includes(option.value);
-        return (
-          <Pressable
-            key={option.value}
-            onPress={() => {
-              if (multi) {
-                toggleExamGoal(option.value);
-              } else {
-                setExamGoal(option.value);
-              }
-            }}
-            style={[
-              styles.chip,
-              {
-                borderColor: selected
-                  ? theme.colors.primary
-                  : theme.colors.border,
-                backgroundColor: selected
-                  ? theme.colors.primaryMuted
-                  : theme.colors.surface,
-              },
-            ]}>
-            <AppText
-              color={selected ? 'brand' : 'secondary'}
-              style={styles.chipText}
-              variant="caption"
-              weight={selected ? 'semibold' : 'medium'}>
-              {option.label}
-            </AppText>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-
   return (
     <Screen padded={false} style={styles.screen}>
       <KeyboardAvoidingView
@@ -380,9 +334,8 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
           <BrandLogo size="auth" />
         </ScreenHeader>
 
-        <ScrollView
+        <KeyboardAwareScrollView
           contentContainerStyle={styles.scrollContent}
-          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           <AppText style={styles.headline} variant="title" weight="bold">
             Join {APP_CONFIG.appName}
@@ -440,7 +393,6 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
                     </AppText>
                     <AppText
                       color="muted"
-                      numberOfLines={2}
                       style={styles.joinDesc}
                       variant="caption">
                       {option.description}
@@ -477,15 +429,18 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
                     value={email}
                   />
                 </AuthField>
-                <AuthField label="Exam goal">
-                  {renderExamChips(examGoal ? [examGoal] : [], false)}
+                <AuthField label="What do you want to learn?">
+                  <SubjectPicker
+                    onToggle={setExamGoal}
+                    selected={examGoal ? [examGoal] : []}
+                  />
                 </AuthField>
               </>
             ) : null}
 
             {joinType === 'institute' ? (
               <>
-                {renderUpload('instituteLogo', 'Institute logo', true)}
+                {renderUpload('instituteLogo', 'Institute logo (optional)')}
                 <AuthField label="Institute name">
                   <AuthTextInput
                     autoCapitalize="words"
@@ -573,8 +528,12 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
                     value={email}
                   />
                 </AuthField>
-                <AuthField label="Exams you prepare students for">
-                  {renderExamChips(examGoals, true)}
+                <AuthField label="Subjects you teach">
+                  <SubjectPicker
+                    multi
+                    onToggle={toggleExamGoal}
+                    selected={examGoals}
+                  />
                 </AuthField>
               </>
             ) : null}
@@ -643,7 +602,7 @@ export function RegisterScreen({ navigation }: RegisterScreenProps) {
               </AppText>
             </AppText>
           </Pressable>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </Screen>
   );
@@ -668,7 +627,7 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: s(24),
     paddingTop: vs(10),
-    paddingBottom: vs(36),
+    paddingBottom: vs(56),
   },
   headline: {
     fontSize: fontSize(22),
@@ -714,21 +673,6 @@ const styles = StyleSheet.create({
     gap: ms(16),
     marginTop: vs(22),
     marginBottom: vs(24),
-  },
-  chipWrap: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: ms(8),
-  },
-  chip: {
-    borderWidth: 1,
-    borderRadius: ms(999),
-    paddingHorizontal: s(10),
-    paddingVertical: vs(7),
-  },
-  chipText: {
-    fontSize: fontSize(12),
-    lineHeight: lineHeight(12, 15 / 12),
   },
   uploadGrid: {
     gap: ms(8),

@@ -101,7 +101,10 @@ export function KeyboardSheet({
     height === 'auto'
       ? { maxHeight: available }
       : { height: Math.min(windowHeight * height, available) };
-  const restingBottom = IS_IOS ? Math.max(insets.bottom, vs(12)) : vs(12);
+  const restingBottom = Math.max(
+    insets.bottom,
+    Platform.OS === 'android' ? vs(48) : vs(12),
+  );
 
   return (
     // * Android: a non-translucent Modal window gets `adjustResize`, so the OS

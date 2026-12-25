@@ -5,7 +5,7 @@ Track this file while shipping. Web (`SSBPsychBigB-Frontend`) + backend (`SSBPsy
 Related:
 
 - Web learner UX: `/learn/*`
-- Web creator studio: `/educator/courses`, `/institute/courses` (**web only**)
+- Web creator studio: `/educator/courses`, `/institute/courses` (phone studio is planned in [`WEB-PARITY.md`](./WEB-PARITY.md))
 - Web admin: `/admin/courses` (**admin web only**)
 - Backend: `/api/v1/courses`, `/api/v1/payments`, `/api/v1/certificates`
 - Defence tests (separate from in-lesson quizzes): [`ASSESSMENTS.md`](./ASSESSMENTS.md)
@@ -28,9 +28,9 @@ Mobile is the **Udemy-style student app**: browse, buy/enroll, watch, track prog
 | Lesson player + progress sync | Yes |
 | Wishlist, notes, in-lesson quiz | Yes (later phases) |
 | Certificates list + public verify | Yes (later phases) |
-| **Create course** | **No** — web studio only |
-| **Edit / upload syllabus / publish** | **No** — web studio only |
-| Institute enrollments / revenue | **No** — web only |
+| **Create course** | Planned — [`WEB-PARITY.md`](./WEB-PARITY.md) slice 16 |
+| **Edit / upload syllabus / publish** | Planned — [`WEB-PARITY.md`](./WEB-PARITY.md) slice 16 |
+| Institute enrollments / revenue | Planned — [`WEB-PARITY.md`](./WEB-PARITY.md) slices 15–16 |
 | Admin approve / reject queue | **No** — admin web only |
 | Cart, refunds, subscriptions, offline DRM | **No** — not in current backend |
 
@@ -48,9 +48,9 @@ Guests may browse Explore/detail. Enroll, checkout, My learning, and player (exc
 - Stack **CourseDetail** `{ slug }`.
 - Stack **CourseCheckout** `{ slug }` (Phase 3).
 - Stack **LessonPlayer** `{ slug, lessonId }`.
-- Do **not** add studio / create-course routes.
+- Studio / create-course routes are planned in [`WEB-PARITY.md`](./WEB-PARITY.md). Do not add them from this learning file.
 
-Educator and institute accounts use the **same learner surfaces**. No mobile studio.
+Educator and institute accounts use the **same learner surfaces** until the parity studio slice ships.
 
 ---
 
@@ -75,7 +75,7 @@ Same `apiRequest` + Bearer token pattern as feed/community.
 | Progress | `POST /courses/lessons/:lessonId/progress` |
 | Quiz submit | `POST /courses/lessons/:lessonId/quiz` |
 
-Studio routes (`/courses/studio/*`) must **not** be called from mobile.
+Studio routes (`/courses/studio/*`) are called only from the parity studio slice in [`WEB-PARITY.md`](./WEB-PARITY.md). Learner screens keep using the public course APIs.
 
 ---
 

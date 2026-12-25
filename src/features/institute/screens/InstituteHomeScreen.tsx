@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Image,
   Pressable,
+  ScrollView,
   Share,
   StyleSheet,
   TextInput,
@@ -41,13 +42,24 @@ import {
   useAuthStore,
   useSwitchEducatorProfile,
 } from '@/features/auth';
+import { SubjectPicker } from '@/features/auth/components/SubjectPicker';
+import type { ExamGoalValue } from '@/features/auth/constants/exam-goals';
+import { InstituteOpsDesk } from '@/features/institute/components/InstituteOpsDesk';
+import { canHireFaculty } from '@/features/institute/lib/institute-rbac';
 import { formatDisplayDate } from '@/shared/ui/AppDateField';
 import { ApiError } from '@/shared/api/types';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { ms, s, vs, fontSize, lineHeight } from '@/shared/lib/responsive';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, ConfirmModal, Screen, Spinner } from '@/shared/ui';
+import {
+  AppText,
+  Button,
+  ConfirmModal,
+  KeyboardSheet,
+  Screen,
+  Spinner,
+} from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 const teamKeys = {
@@ -120,6 +132,12 @@ export function InstituteHomeScreen() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(
     null,
   );
+  const [hireDraft, setHireDraft] = useState<{
+    id: string;
+    name: string;
+    subjects: ExamGoalValue[];
+  } | null>(null);
+  const canHire = canHireFaculty(user);
 
   const codeQuery = useQuery({
     queryKey: teamKeys.code(accessToken),
@@ -135,7 +153,7 @@ export function InstituteHomeScreen() {
 
   const freelancersQuery = useQuery({
     queryKey: teamKeys.freelancers(accessToken, educatorSearch.trim()),
-    enabled: Boolean(accessToken),
+    enabled: Boolean(accessToken) && canHire,
     queryFn: () =>
       instituteTeamApi.searchFreelancers(
         accessToken as string,
@@ -206,14 +224,15 @@ export function InstituteHomeScreen() {
   });
 
   const hireMutation = useMutation({
-    mutationFn: (userId: string) =>
-      instituteTeamApi.hireFreelancer(accessToken as string, { userId }),
-    onMutate: (userId) => {
-      setBusyId(userId);
+    mutationFn: (input: { userId: string; examGoals: string[] }) =>
+      instituteTeamApi.hireFreelancer(accessToken as string, input),
+    onMutate: (input) => {
+      setBusyId(input.userId);
       setActionError(null);
     },
     onSuccess: async () => {
       setConfirmAction(null);
+      setHireDraft(null);
       await refresh();
       showToast.success(
         'Hire invite sent',
@@ -421,7 +440,6 @@ export function InstituteHomeScreen() {
     }
 
     if (confirmAction.kind === 'hire') {
-      hireMutation.mutate(confirmAction.id);
       return;
     }
 
@@ -481,6 +499,14 @@ export function InstituteHomeScreen() {
   return (
     <>
       <Screen contentStyle={styles.content} safeBottom={false} scroll>
+      <InstituteOpsDesk
+        instituteName={
+          codeQuery.data?.instituteName ||
+          user?.instituteName ||
+          user?.fullName ||
+          'Institute'
+        }
+      />
       <View style={styles.header}>
         <View
           style={[
@@ -490,10 +516,7 @@ export function InstituteHomeScreen() {
           <Building2 color={theme.colors.primary} size={ms(22)} />
         </View>
         <AppText variant="subtitle" weight="bold">
-          {codeQuery.data?.instituteName ||
-            user?.instituteName ||
-            user?.fullName ||
-            'Institute'}
+          Team desk
         </AppText>
         <AppText color="secondary" variant="caption">
           Share your code, hire educators, and approve join, leave, or resign
@@ -581,6 +604,7 @@ export function InstituteHomeScreen() {
         </AppText>
       ) : null}
 
+      {canHire ? (
       <View style={styles.section}>
         <View style={styles.sectionHead}>
           <Users color={theme.colors.text} size={ms(16)} />
@@ -642,15 +666,16 @@ export function InstituteHomeScreen() {
             busy={busyId === educator.id}
             educator={educator}
             onHire={() =>
-              setConfirmAction({
-                kind: 'hire',
+              setHireDraft({
                 id: educator.id,
                 name: educator.fullName || 'this educator',
+                subjects: [],
               })
             }
           />
         ))}
       </View>
+      ) : null}
 
       <View style={styles.section}>
         <View style={styles.sectionHead}>
@@ -883,8 +908,61 @@ export function InstituteHomeScreen() {
         onConfirm={handleConfirm}
         title={confirmCopy?.title || ''}
         tone={confirmCopy?.tone}
-        visible={Boolean(confirmAction && confirmCopy)}
+        visible={Boolean(confirmAction && confirmCopy && confirmAction.kind !== 'hire')}
       />
+
+      <KeyboardSheet
+        height={0.86}
+        onRequestClose={() => {
+          if (!hireMutation.isPending) {
+            setHireDraft(null);
+          }
+        }}
+        visible={Boolean(hireDraft)}>
+        <View style={styles.hireWrap}>
+          <ScrollView
+            contentContainerStyle={styles.hireSheet}
+            keyboardShouldPersistTaps="handled"
+            style={styles.hireScroll}>
+            <AppText variant="subtitle" weight="bold">
+              Hire {hireDraft?.name || 'educator'}
+            </AppText>
+            <AppText color="secondary" variant="caption">
+              Pick the subjects they teach. They accept the invite from
+              Collaborations.
+            </AppText>
+            <SubjectPicker
+              helper="Choose one or more subjects."
+              multi
+              onToggle={(value) =>
+                setHireDraft((current) => {
+                  if (!current) return current;
+                  const on = current.subjects.includes(value);
+                  return {
+                    ...current,
+                    subjects: on
+                      ? current.subjects.filter((item) => item !== value)
+                      : [...current.subjects, value],
+                  };
+                })
+              }
+              selected={hireDraft?.subjects || []}
+            />
+          </ScrollView>
+          <Button
+            disabled={!hireDraft?.subjects.length}
+            loading={hireMutation.isPending}
+            onPress={() => {
+              if (!hireDraft?.subjects.length) return;
+              hireMutation.mutate({
+                userId: hireDraft.id,
+                examGoals: hireDraft.subjects,
+              });
+            }}>
+            Send hire invite
+          </Button>
+        </View>
+      </KeyboardSheet>
     </>
   );
 }
@@ -1336,5 +1414,18 @@ const styles = StyleSheet.create({
   refresh: {
     alignSelf: 'center',
     paddingVertical: vs(8),
+  },
+  hireWrap: {
+    flex: 1,
+    gap: vs(12),
+    paddingBottom: vs(8),
+  },
+  hireScroll: {
+    flex: 1,
+  },
+  hireSheet: {
+    paddingHorizontal: s(16),
+    paddingBottom: vs(16),
+    gap: vs(12),
   },
 });
