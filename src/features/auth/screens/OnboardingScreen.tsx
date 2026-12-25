@@ -11,8 +11,10 @@ import {
   AuthTextInput,
 } from '@/features/auth/components/AuthFields';
 import { onboardingApi } from '@/features/auth/api/onboarding.api';
+import { SubjectPicker } from '@/features/auth/components/SubjectPicker';
 import {
-  EXAM_GOAL_OPTIONS,
+  isDefenceExam,
+  isExamGoalValue,
   type ExamGoalValue,
 } from '@/features/auth/constants/exam-goals';
 import {
@@ -59,11 +61,8 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
 
   const initialGoal = useMemo(() => {
     const fromUser = user?.examGoal;
-    if (
-      fromUser &&
-      EXAM_GOAL_OPTIONS.some((option) => option.value === fromUser)
-    ) {
-      return fromUser as ExamGoalValue;
+    if (fromUser && isExamGoalValue(fromUser)) {
+      return fromUser;
     }
     return '' as ExamGoalValue | '';
   }, [user?.examGoal]);
@@ -81,15 +80,17 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
   const [busy, setBusy] = useState(false);
 
   const finish = async (didSkipInstitute: boolean) => {
-    if (!user?.id || !token || !examGoal || !prepStage || !preferredService) {
+    const defence = isDefenceExam(examGoal);
+    const service = defence ? preferredService : preferredService || 'multiple';
+    if (!user?.id || !token || !examGoal || !prepStage || (defence && !service)) {
       return;
     }
 
-    const defenceGoal = defenceGoalFromService(preferredService);
+    const defenceGoal = defenceGoalFromService(service);
     const answers = {
       examGoals: [examGoal],
       defenceGoals: [defenceGoal],
-      preferredService,
+      preferredService: service,
       preparationStage: prepStage,
       attemptDate: attemptDate.trim(),
     };
@@ -115,7 +116,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
         skippedInstituteCode: didSkipInstitute || !code,
         attemptDate: attemptDate.trim(),
         prepStage,
-        preferredService,
+        preferredService: service,
         defenceGoal,
         completedAt: new Date().toISOString(),
       });
@@ -165,13 +166,16 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
 
     if (step === 0) {
       if (!examGoal) {
-        const message = 'Select your primary exam goal.';
+        const message = 'Choose what you want to learn.';
         setError(message);
         showToast.warning('Almost there', message);
         return;
       }
-      if (!preferredService) {
+      if (isDefenceExam(examGoal) && !preferredService) {
         setPreferredService(serviceFromExam(examGoal));
+      }
+      if (!isDefenceExam(examGoal) && !preferredService) {
+        setPreferredService('multiple');
       }
       setStep(1);
       return;
@@ -219,7 +223,7 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
       <BrandLogo align="center" size="auth" />
       <AppText style={styles.heading} variant="subtitle">
         {step === 0
-          ? 'Your exam & service'
+          ? 'What you want to learn'
           : step === 1
             ? 'Institute code'
             : 'Prep plan'}
@@ -238,69 +242,49 @@ export function OnboardingScreen({ onComplete }: OnboardingScreenProps) {
 
       {step === 0 ? (
         <View style={styles.block}>
-          <AppText color="secondary" variant="caption">
-            Exam goal
-          </AppText>
-          <View style={styles.chips}>
-            {EXAM_GOAL_OPTIONS.map((option) => {
-              const selected = examGoal === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  onPress={() => {
-                    setExamGoal(option.value);
-                    setPreferredService(serviceFromExam(option.value));
-                  }}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: selected
-                        ? theme.colors.primaryMuted
-                        : theme.colors.surface,
-                      borderColor: selected
-                        ? theme.colors.primary
-                        : theme.colors.border,
-                    },
-                  ]}>
-                  <AppText
-                    color={selected ? 'brand' : 'primary'}
-                    variant="label">
-                    {option.label}
-                  </AppText>
-                </Pressable>
+          <SubjectPicker
+            onToggle={(value) => {
+              setExamGoal(value);
+              setPreferredService(
+                isDefenceExam(value) ? serviceFromExam(value) : 'multiple',
               );
-            })}
-          </View>
-          <AppText color="secondary" style={styles.serviceLabel} variant="caption">
-            Preferred service
-          </AppText>
-          <View style={styles.chips}>
-            {SERVICES.map((option) => {
-              const selected = preferredService === option.value;
-              return (
-                <Pressable
-                  key={option.value}
-                  onPress={() => setPreferredService(option.value)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: selected
-                        ? theme.colors.primaryMuted
-                        : theme.colors.surface,
-                      borderColor: selected
-                        ? theme.colors.primary
-                        : theme.colors.border,
-                    },
-                  ]}>
-                  <AppText
-                    color={selected ? 'brand' : 'primary'}
-                    variant="label">
-                    {option.label}
-                  </AppText>
-                </Pressable>
-              );
-            })}
-          </View>
+            }}
+            selected={examGoal ? [examGoal] : []}
+          />
+          {isDefenceExam(examGoal) ? (
+            <>
+              <AppText color="secondary" style={styles.serviceLabel} variant="caption">
+                Preferred service
+              </AppText>
+              <View style={styles.chips}>
+                {SERVICES.map((option) => {
+                  const selected = preferredService === option.value;
+                  return (
+                    <Pressable
+                      key={option.value}
+                      onPress={() => setPreferredService(option.value)}
+                      style={[
+                        styles.chip,
+                        {
+                          backgroundColor: selected
+                            ? theme.colors.primary
+                            : theme.colors.surface,
+                          borderColor: selected
+                            ? theme.colors.primary
+                            : theme.colors.border,
+                        },
+                      ]}>
+                      <AppText
+                        color={selected ? 'inverse' : 'primary'}
+                        variant="label">
+                        {option.label}
+                      </AppText>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </>
+          ) : null}
         </View>
       ) : null}
 

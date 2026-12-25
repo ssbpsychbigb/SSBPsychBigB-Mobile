@@ -21,8 +21,8 @@ Every permission should be checked with role + channel.
 
 Examples:
 
-- Create course -> web/admin only
-- Edit course -> web/admin only
+- Create course -> planned on the phone in `docs/WEB-PARITY.md` slice 16. Admin approve queue stays admin web.
+- Edit course -> planned on the phone in `docs/WEB-PARITY.md` slice 16.
 - Create post -> mobile/web
 - Profile edit -> mobile/web
 - Platform settings -> admin only
@@ -43,7 +43,7 @@ Guest → Splash → Welcome → Login/Register → OTP → `/auth/me` gate:
 | Active institute / educator / officer / onboarded aspirant | App shell (role home) |
 
 Google Sign-In: `FEATURE_FLAGS.googleSignIn` (off until SDK + backend).  
-Aspirant institute-code **server link** waits on backend; mobile stores onboarding locally.
+Aspirant onboarding sends the optional institute code with `POST /onboarding/complete`.
 
 ## Architecture
 
@@ -177,9 +177,11 @@ yarn start --reset-cache
 
 Configured in `src/shared/constants/config.ts`.
 
-- Android emulator: `http://10.0.2.2:5000/api/v1`
-- iOS simulator: `http://localhost:5000/api/v1`
-- Physical device: `http://<LAN_IP>:5000/api/v1`
+- Android emulator: `http://10.0.2.2:5001/api/v1`
+- iOS simulator: `http://localhost:5001/api/v1`
+- Physical device: `http://<LAN_IP>:5001/api/v1`
+
+Debug builds use port `5001`, matching the local backend `PORT`.
 
 ## Font Setup
 
@@ -240,13 +242,21 @@ Full club product (create, join approve, rooms, dual-key delete) is tracked in:
 
 Same `/api/v1/communities…` contract as web. Super Admin quota stays admin web.
 
+## Web parity (mobile)
+
+Web `feature/new-design` changes that belong on the phone are listed in:
+
+- [`docs/WEB-PARITY.md`](./docs/WEB-PARITY.md)
+
+That file is the current work list: 11 Dec features including voice rooms, 15 Dec institute and course fixes, what to build, what stays off the phone, and the client reason for each skip. It replaces the older lock that course studio and institute revenue stay web-only. Admin moderation stays admin-web only. Do not start coding a slice until that file is the agreed list.
+
 ## Learning (mobile)
 
-Student Learn / My Course (Udemy-style browse, buy, watch). **No course create/edit on mobile.** Phases and API contract:
+Student Learn / My Course (Udemy-style browse, buy, watch). Phases and the learner API contract:
 
 - [`docs/LEARNING.md`](./docs/LEARNING.md)
 
-Same `/api/v1/courses` + `/payments` as web. Studio + admin moderation stay web.
+Same `/api/v1/courses` + `/payments` as web. Learner announcements, unpublished access, and the phone course studio are tracked in [`docs/WEB-PARITY.md`](./docs/WEB-PARITY.md). Admin course moderation stays web.
 
 Ship **one phase at a time** from that file (0 foundation → 1 explore/library → 2 player → 3 checkout → extras).
 
@@ -265,6 +275,8 @@ Ship **one phase at a time** from that file (0 foundation → 1 catalogue/detail
 Auth, Feed, Chat, Reels, Network, public Profile, and Community are live. Remaining social ops work is listed in [`docs/SOCIAL-MEDIA.md`](./docs/SOCIAL-MEDIA.md).
 
 Learning is tracked only in [`docs/LEARNING.md`](./docs/LEARNING.md) — do not invent a second course model.
+
+Web-to-mobile parity work is tracked only in [`docs/WEB-PARITY.md`](./docs/WEB-PARITY.md). Ship one slice at a time from that file.
 
 Assessments are tracked only in [`docs/ASSESSMENTS.md`](./docs/ASSESSMENTS.md) — do not invent a second test model, and do not fold them into the lesson player.
 
@@ -289,7 +301,4 @@ Public news hub on stack `News` / `NewsArticle` (`bigb://news`, `bigb://news/:sl
 Aspirant onboarding calls `POST /onboarding/complete` (or `/skip`) and updates `/auth/me` user.
 Routing prefers `user.onboarding.status` (`completed` / `skipped`); local MMKV remains a fallback.
 
-Still later on mobile (not Learning P0):
-
-- Profile **edit** (privacy, cover crop) — use web `/profile/edit` for now
-- Aspirant institute-code **server membership** (code still stored locally on step 2)
+Profile edit and aspirant institute-code server join are already on the phone. Remaining web-to-mobile work is only in [`docs/WEB-PARITY.md`](./docs/WEB-PARITY.md).

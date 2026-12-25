@@ -82,13 +82,14 @@ const styles = StyleSheet.create({
     flexShrink: 0,
     marginRight: s(8),
     paddingHorizontal: s(16),
-    height: vs(36),
+    minHeight: vs(36),
+    paddingVertical: vs(6),
     borderRadius: ms(999),
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
   },
   label: {
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
 });

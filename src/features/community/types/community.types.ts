@@ -228,3 +228,15 @@ export type CreateCommunityEventInput = {
 };
 
 export type DiscoverFilter = 'public' | 'institute' | 'official';
+
+export type CommunityAnalytics = {
+  memberCount: number;
+  newMembers7d: number;
+  posts7d: number;
+  posts30d: number;
+  questionsTotal: number;
+  announcementsTotal: number;
+  resourcesTotal: number;
+  upcomingEvents: number;
+  upcomingGoing: number;
+};

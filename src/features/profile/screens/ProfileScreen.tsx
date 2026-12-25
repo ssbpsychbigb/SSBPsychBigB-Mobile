@@ -4,24 +4,27 @@
  */
 
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
-import { MoreHorizontal, UserRound } from 'lucide-react-native';
+import { ChevronDown, MoreHorizontal, UserRound } from 'lucide-react-native';
 
 import { useAppTabsActions } from '@/app/navigation/AppTabsContext';
 import { useRootNavigate } from '@/app/navigation/useRootNavigate';
 import {
-  getActiveInstituteProfile,
-  isFreelancerEducator,
-  isInstitutePanelUser,
+  hasProfilesDesk,
+  listWorkspaces,
+  resolveWorkspaceIdentity,
   useAuthStore,
   useLogout,
   useOpenAuth,
   useSwitchEducatorProfile,
 } from '@/features/auth';
+import { WorkspaceSwitcherSheet } from '@/features/auth/components/WorkspaceSwitcherSheet';
 import { DayBriefHighlightsStrip } from '@/features/feed/components/DayBriefHighlightsStrip';
+import { FeedMediaViewer } from '@/features/feed/components/FeedMediaViewer';
 import { formatCount } from '@/features/feed/lib/to-feed-card-post';
 import { getUserInitials } from '@/features/home/lib/user-initials';
+import { showsStudentMySpace } from '@/features/home/screens/HomeScreen';
 import { profileApi } from '@/features/profile/api/profile.api';
 import { shareMemberProfile } from '@/features/profile/components/MemberProfileTabs';
 import {
@@ -33,7 +36,7 @@ import { APP_CONFIG } from '@/shared/constants/config';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, Screen, ScreenHeader } from '@/shared/ui';
+import { AppText, AvatarFace, Button, Screen, ScreenHeader } from '@/shared/ui';
 
 /**
  * Guest join surface or signed-in profile.
@@ -49,13 +52,17 @@ export function ProfileScreen() {
   const logout = useLogout();
   const { canSwitchToFreelancer, isSwitching, switchToFreelancer } =
     useSwitchEducatorProfile();
-  const activeInstitute = getActiveInstituteProfile(user);
+  const identity = resolveWorkspaceIdentity(user);
+  const workspaceCount = listWorkspaces(user).length;
+  const canSwitchWorkspace = workspaceCount >= 2;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
 
-  const displayName = user?.fullName?.trim() || APP_CONFIG.appName;
-  const initials = getUserInitials(user?.fullName);
-  const showWorkspace =
-    Boolean(user) && (isInstitutePanelUser(user) || isFreelancerEducator(user));
+  const displayName = identity.name || user?.fullName?.trim() || APP_CONFIG.appName;
+  const showWorkspace = Boolean(user);
+  const workspaceLabel = showsStudentMySpace(user) ? 'My Space' : 'Workspace';
+  const showProfiles = hasProfilesDesk(user);
 
   const statsQuery = useQuery({
     queryKey: ['member-profile', user?.username ?? ''],
@@ -64,12 +71,18 @@ export function ProfileScreen() {
   });
   const stats = statsQuery.data?.stats;
   const bio = statsQuery.data?.bio?.trim();
-  const city = statsQuery.data?.city?.trim() || activeInstitute?.instituteName?.trim();
+  const city =
+    identity.kind === 'institute'
+      ? identity.subtitle
+      : statsQuery.data?.city?.trim();
   const photo = resolveUploadUrl(
-    statsQuery.data?.profilePhotoPath ||
-      statsQuery.data?.officerPhotoPath ||
-      user?.profilePhotoPath ||
-      user?.officerPhotoPath,
+    identity.kind === 'institute'
+      ? identity.photoPath
+      : statsQuery.data?.profilePhotoPath ||
+          statsQuery.data?.officerPhotoPath ||
+          identity.photoPath ||
+          user?.profilePhotoPath ||
+          user?.officerPhotoPath,
   );
 
   const shareSelf = () => {
@@ -102,7 +115,7 @@ export function ProfileScreen() {
       return;
     }
     if (key === 'wishlist') {
-      goRoot('CourseWishlist');
+      goRoot('Bookmarks', { tab: 'courses' });
       return;
     }
     if (key === 'certificates') {
@@ -127,6 +140,10 @@ export function ProfileScreen() {
     }
     if (key === 'account') {
       goRoot('EditProfile');
+      return;
+    }
+    if (key === 'profiles') {
+      goRoot('YourProfiles');
       return;
     }
     if (key === 'workspace') {
@@ -179,9 +196,27 @@ export function ProfileScreen() {
     <Screen contentStyle={styles.body} padded={false} safeBottom={false} scroll>
       <View style={styles.pad}>
         <ScreenHeader padded={false}>
-          <AppText numberOfLines={1} style={styles.handle} variant="subtitle" weight="bold">
-            {user?.username || displayName}
-          </AppText>
+          <Pressable
+            accessibilityLabel={
+              canSwitchWorkspace
+                ? 'Switch workspace'
+                : identity.kind === 'institute'
+                  ? displayName
+                  : user?.username || displayName
+            }
+            accessibilityRole={canSwitchWorkspace ? 'button' : 'text'}
+            disabled={!canSwitchWorkspace}
+            onPress={() => setWorkspaceOpen(true)}
+            style={styles.handleBtn}>
+            <AppText numberOfLines={1} style={styles.handle} variant="subtitle" weight="bold">
+              {identity.kind === 'institute'
+                ? displayName
+                : user?.username || displayName}
+            </AppText>
+            {canSwitchWorkspace ? (
+              <ChevronDown color={theme.colors.text} size={ms(18)} strokeWidth={2.2} />
+            ) : null}
+          </Pressable>
           <Pressable
             accessibilityLabel="More"
             accessibilityRole="button"
@@ -194,16 +229,21 @@ export function ProfileScreen() {
 
         <View style={styles.identity}>
           <Pressable
-            accessibilityLabel="Edit profile photo"
-            onPress={() => goRoot('EditProfile')}
+            accessibilityLabel={photo ? 'View profile photo' : 'Add profile photo'}
+            accessibilityRole="imagebutton"
+            onPress={() => {
+              if (photo) {
+                setPhotoOpen(true);
+                return;
+              }
+              goRoot('EditProfile');
+            }}
             style={[styles.avatar, { backgroundColor: theme.colors.primary }]}>
-            {photo ? (
-              <Image source={{ uri: photo }} style={styles.avatarImage} />
-            ) : (
-              <AppText color="inverse" variant="subtitle" weight="bold">
-                {initials}
-              </AppText>
-            )}
+            <AvatarFace
+              label={getUserInitials(displayName)}
+              size={ms(86)}
+              uri={photo}
+            />
           </Pressable>
 
           <View style={styles.stats}>
@@ -267,10 +307,43 @@ export function ProfileScreen() {
             text={theme.colors.text}
           />
         </View>
+        {canSwitchWorkspace ? (
+          <Pressable
+            accessibilityLabel="Switch workspace"
+            accessibilityRole="button"
+            onPress={() => setWorkspaceOpen(true)}
+            style={({ pressed }) => [
+              styles.switchRow,
+              {
+                backgroundColor:
+                  theme.mode === 'dark' ? theme.colors.surface : theme.palette.neutral[100],
+                opacity: pressed ? 0.86 : 1,
+              },
+            ]}>
+            <View style={styles.switchCopy}>
+              <AppText numberOfLines={1} variant="caption" weight="semibold">
+                Switch workspace
+              </AppText>
+              <AppText color="muted" numberOfLines={1} variant="caption">
+                {identity.kind === 'institute'
+                  ? `${displayName} · Institute`
+                  : 'Personal workspace'}
+              </AppText>
+            </View>
+            <ChevronDown color={theme.colors.textMuted} size={ms(16)} strokeWidth={2.2} />
+          </Pressable>
+        ) : null}
       </View>
 
       {user?.id ? (
-        <DayBriefHighlightsStrip isSelf token={accessToken} userId={user.id} />
+        <DayBriefHighlightsStrip
+          authorName={displayName}
+          authorUsername={user.username}
+          avatarUrl={photo}
+          isSelf
+          token={accessToken}
+          userId={user.id}
+        />
       ) : null}
 
       {user?.username ? <ProfilePostGrid username={user.username} /> : null}
@@ -279,9 +352,20 @@ export function ProfileScreen() {
         freelancerBusy={isSwitching}
         onClose={() => setMenuOpen(false)}
         onSelect={onMenu}
-        showFreelancer={canSwitchToFreelancer}
+        showFreelancer={canSwitchToFreelancer && workspaceCount < 2}
+        showProfiles={showProfiles}
         showWorkspace={showWorkspace}
+        workspaceLabel={workspaceLabel}
         visible={menuOpen}
+      />
+      <WorkspaceSwitcherSheet
+        onClose={() => setWorkspaceOpen(false)}
+        visible={workspaceOpen}
+      />
+      <FeedMediaViewer
+        onClose={() => setPhotoOpen(false)}
+        uris={photo ? [photo] : []}
+        visible={photoOpen && Boolean(photo)}
       />
     </Screen>
   );
@@ -348,9 +432,33 @@ const styles = StyleSheet.create({
   pad: {
     paddingHorizontal: s(16),
   },
-  handle: {
+  handleBtn: {
     flex: 1,
+    minWidth: 0,
     marginRight: s(12),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(4),
+  },
+  handle: {
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  switchRow: {
+    marginTop: vs(10),
+    marginBottom: vs(4),
+    minHeight: ms(48),
+    borderRadius: ms(12),
+    paddingHorizontal: s(12),
+    paddingVertical: vs(8),
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: s(8),
+  },
+  switchCopy: {
+    flex: 1,
+    minWidth: 0,
+    gap: vs(1),
   },
   menuBtn: {
     width: ms(36),

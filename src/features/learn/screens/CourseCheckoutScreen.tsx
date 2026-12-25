@@ -8,7 +8,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -28,8 +27,12 @@ import {
   usePaymentStatusQuery,
   useVerifyRazorpayPaymentMutation,
 } from '@/features/learn/hooks/useCourseQueries';
+import { CourseStatusBanner } from '@/features/learn/components/CourseStatusBanner';
 import { courseCoverSource } from '@/features/learn/lib/course-cover';
-import { formatCoursePrice } from '@/features/learn/lib/format-course';
+import {
+  formatCourseMoney,
+  gstSplit,
+} from '@/features/learn/lib/format-course';
 import type {
   CheckoutResult,
   CourseOrder,
@@ -38,7 +41,7 @@ import type {
 import { useScreenBottomPadding, useScreenTopPadding } from '@/shared/lib/safe-area';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, Screen, Spinner } from '@/shared/ui';
+import { AppText, Button, KeyboardAwareScrollView, Screen, Spinner } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CourseCheckout'>;
@@ -71,11 +74,18 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
 
   const course = detail.data;
   const cover = course ? courseCoverSource(course) : null;
+  const staff = Boolean(course?.isStaff);
+  const unpublished = course?.status === 'unpublished';
+  const checkoutClosed = Boolean(course && (staff || unpublished));
   const preview = useCouponPreviewQuery(
     course?.price || 0,
     couponCode,
-    Boolean(token) && !order && !paid,
+    Boolean(token) && !order && !paid && !checkoutClosed,
   );
+  const payableNow = order
+    ? order.amountPayable
+    : preview.data?.amountPayable ?? course?.price ?? 0;
+  const totals = gstSplit(payableNow);
 
   const firstLessonId = useMemo(() => {
     const lessons = course?.sections.flatMap((section) => section.lessons) ?? [];
@@ -163,6 +173,7 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
 
   const enrolled = Boolean(course?.enrollment) || Boolean(paid);
   const live = payStatus.data?.mode === 'razorpay' || mode === 'razorpay';
+  const canPay = Boolean(course && !enrolled && !checkoutClosed && course.price > 0);
 
   return (
     <Screen
@@ -192,14 +203,41 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}>
-        <ScrollView
+        <KeyboardAwareScrollView
           contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           {!course ? (
             <AppText color="secondary" variant="body">
-              This listing may be unpublished.
+              This course is off the catalogue or no longer available. Enrolled learners keep access.
             </AppText>
+          ) : staff ? (
+            <View style={styles.success}>
+              <AppText variant="subtitle" weight="bold">
+                You manage this course
+              </AppText>
+              <AppText color="secondary" variant="body">
+                Learners see buy or enrol here. Checkout is closed for the course owner.
+              </AppText>
+              <Button
+                fullWidth
+                onPress={() => navigation.replace('CourseDetail', { slug })}
+                variant="secondary">
+                Back to course
+              </Button>
+            </View>
+          ) : unpublished && !course.enrollment ? (
+            <View style={styles.success}>
+              <CourseStatusBanner enrolled={false} />
+              <AppText color="secondary" variant="body">
+                Not open for new enrolments.
+              </AppText>
+              <Button
+                fullWidth
+                onPress={() => navigation.replace('CourseDetail', { slug })}
+                variant="secondary">
+                Back to course
+              </Button>
+            </View>
           ) : paid ? (
             <View style={styles.success}>
               <CheckCircle2 color={theme.colors.success} size={ms(36)} />
@@ -268,6 +306,9 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
                   <AppText color="muted" variant="caption">
                     Same account as the website
                   </AppText>
+                  <AppText color="secondary" variant="caption">
+                    One-time purchase. GST is included in the price.
+                  </AppText>
                 </View>
               </View>
 
@@ -301,11 +342,19 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
                     borderColor: theme.colors.border,
                   },
                 ]}>
+                <View style={styles.cartHead}>
+                  <AppText variant="label" weight="semibold">
+                    Your cart
+                  </AppText>
+                  <AppText color="muted" variant="caption">
+                    One-time purchase
+                  </AppText>
+                </View>
                 {!order ? (
                   <>
                     <Row
                       label="Price"
-                      value={formatCoursePrice(course.price, course.currency)}
+                      value={formatCourseMoney(course.price, course.currency)}
                     />
                     {preview.data?.discountAmount ? (
                       <Row
@@ -314,26 +363,18 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
                             ? `Discount (${preview.data.couponLabel})`
                             : 'Discount'
                         }
-                        value={`−${formatCoursePrice(
+                        value={`−${formatCourseMoney(
                           preview.data.discountAmount,
                           course.currency,
                         )}`}
                       />
                     ) : null}
-                    <Row
-                      bold
-                      label="Payable"
-                      value={formatCoursePrice(
-                        preview.data?.amountPayable ?? course.price,
-                        course.currency,
-                      )}
-                    />
                   </>
                 ) : (
                   <>
                     <Row
                       label="Original"
-                      value={formatCoursePrice(
+                      value={formatCourseMoney(
                         order.amountOriginal || course.price,
                         order.currency,
                       )}
@@ -343,24 +384,47 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
                         label={
                           couponLabel ? `Discount (${couponLabel})` : 'Discount'
                         }
-                        value={`−${formatCoursePrice(
+                        value={`−${formatCourseMoney(
                           order.discountAmount ?? 0,
                           order.currency,
                         )}`}
                       />
                     ) : null}
-                    <Row
-                      bold
-                      label="Payable"
-                      value={formatCoursePrice(
-                        order.amountPayable,
-                        order.currency,
-                      )}
-                    />
                   </>
                 )}
+                <Row
+                  label="Subtotal"
+                  value={formatCourseMoney(
+                    totals.base,
+                    order?.currency || course.currency,
+                  )}
+                />
+                <Row
+                  label="GST 18%"
+                  value={formatCourseMoney(
+                    totals.gst,
+                    order?.currency || course.currency,
+                  )}
+                />
+                <View
+                  style={[
+                    styles.totalRule,
+                    { borderTopColor: theme.colors.border },
+                  ]}>
+                  <Row
+                    bold
+                    label="Order total"
+                    value={formatCourseMoney(
+                      totals.total,
+                      order?.currency || course.currency,
+                    )}
+                  />
+                </View>
               </View>
 
+              <AppText color="muted" variant="caption">
+                Access opens after payment. GST shown above is included in the course price.
+              </AppText>
               <AppText color="muted" variant="caption">
                 {message ||
                   payStatus.data?.message ||
@@ -370,10 +434,10 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
               </AppText>
             </>
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
 
-      {course && !enrolled && course.price > 0 ? (
+      {canPay ? (
         <View
           style={[
             styles.dock,
@@ -397,7 +461,7 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
               loading={verify.isPending}
               onPress={() => setRzpOpen(true)}
               size="lg">
-              {`Pay · ${formatCoursePrice(order.amountPayable, order.currency)}`}
+              {`Pay · ${formatCourseMoney(order.amountPayable, order.currency)}`}
             </Button>
           ) : (
             <Button
@@ -407,7 +471,7 @@ export function CourseCheckoutScreen({ navigation, route }: Props) {
               size="lg">
               {order.amountPayable === 0
                 ? 'Confirm free unlock'
-                : `Pay bypass · ${formatCoursePrice(
+                : `Pay bypass · ${formatCourseMoney(
                     order.amountPayable,
                     order.currency,
                   )}`}
@@ -448,10 +512,14 @@ function Row({
 }) {
   return (
     <View style={styles.row}>
-      <AppText color={bold ? 'primary' : 'muted'} variant="body" weight={bold ? 'bold' : undefined}>
+      <AppText
+        color={bold ? 'primary' : 'muted'}
+        style={styles.rowLabel}
+        variant="body"
+        weight={bold ? 'bold' : undefined}>
         {label}
       </AppText>
-      <AppText variant="body" weight={bold ? 'bold' : 'semibold'}>
+      <AppText style={styles.rowValue} variant="body" weight={bold ? 'bold' : 'semibold'}>
         {value}
       </AppText>
     </View>
@@ -509,10 +577,29 @@ const styles = StyleSheet.create({
     padding: s(14),
     gap: vs(8),
   },
+  cartHead: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: s(8),
+  },
   row: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
     gap: s(12),
+  },
+  rowLabel: {
+    flex: 1,
+    minWidth: 0,
+  },
+  rowValue: {
+    flexShrink: 0,
+  },
+  totalRule: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: vs(8),
   },
   dock: {
     borderTopWidth: StyleSheet.hairlineWidth,

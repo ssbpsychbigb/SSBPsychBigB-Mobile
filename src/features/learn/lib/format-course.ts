@@ -23,6 +23,44 @@ export function formatCoursePrice(
   }
 }
 
+/** Money with paise when the GST split is not a whole rupee. */
+export function formatCourseMoney(
+  amount: number,
+  currency = 'INR',
+): string {
+  if (!Number.isFinite(amount)) {
+    return formatCoursePrice(0, currency);
+  }
+  const rounded = Math.round(amount * 100) / 100;
+  try {
+    return new Intl.NumberFormat('en-IN', {
+      style: 'currency',
+      currency,
+      minimumFractionDigits: Number.isInteger(rounded) ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(rounded);
+  } catch {
+    return `${currency} ${rounded}`;
+  }
+}
+
+/** Price on the course is tax-inclusive. Split 18% GST out of that total. */
+export function gstSplit(total: number): {
+  base: number;
+  gst: number;
+  total: number;
+} {
+  const safe = Number.isFinite(total) ? total : 0;
+  const totalPaise = Math.round(safe * 100);
+  const basePaise = Math.round(totalPaise / 1.18);
+  const gstPaise = totalPaise - basePaise;
+  return {
+    base: basePaise / 100,
+    gst: gstPaise / 100,
+    total: totalPaise / 100,
+  };
+}
+
 export function formatDurationMinutes(minutes: number): string {
   if (!minutes || minutes <= 0) {
     return '';

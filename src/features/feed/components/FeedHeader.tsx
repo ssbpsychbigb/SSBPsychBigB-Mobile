@@ -158,7 +158,7 @@ const styles = StyleSheet.create({
     top: -ms(3),
     right: -ms(3),
     minWidth: ms(18),
-    height: ms(18),
+    minHeight: ms(18),
     borderRadius: ms(9),
     paddingHorizontal: ms(4),
     borderWidth: 1.5,
@@ -169,6 +169,6 @@ const styles = StyleSheet.create({
   badgeText: {
     fontSize: fontSize(10),
     lineHeight: fontSize(12),
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
 });

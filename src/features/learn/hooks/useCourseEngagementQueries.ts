@@ -36,7 +36,18 @@ export function useToggleWishlistMutation(idOrSlug: string) {
     onSuccess: () => {
       void client.invalidateQueries({ queryKey: courseKeys.wishlist(session) });
       void client.invalidateQueries({ queryKey: courseKeys.all });
+      void client.invalidateQueries({ queryKey: ['saved-library'] });
     },
+  });
+}
+
+export function useCourseAnnouncementsQuery(slug: string, enabled: boolean) {
+  const token = useAuthStore((s) => s.accessToken);
+  return useQuery({
+    queryKey: courseKeys.announcements(slug, token || 'guest'),
+    enabled: enabled && Boolean(slug) && Boolean(token),
+    queryFn: () => courseEngagementApi.listAnnouncements(slug, token as string),
+    staleTime: 20_000,
   });
 }
 

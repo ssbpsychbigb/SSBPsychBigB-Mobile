@@ -23,6 +23,7 @@ import { NewsArticleCard } from '@/features/news/components/NewsArticleCard';
 import {
   useNewsArticleQuery,
   useNewsBookmarkMutation,
+  useNewsTopStoriesQuery,
 } from '@/features/news/hooks/useNewsQueries';
 import { newsTimeLabel } from '@/features/news/lib/news-format';
 import { resolveFontFamily } from '@/shared/constants/fonts';
@@ -43,12 +44,23 @@ export function NewsArticleScreen({ navigation, route }: Props) {
   const token = useAuthStore((state) => state.accessToken);
   const { slug } = route.params;
   const articleQuery = useNewsArticleQuery(slug);
+  const topStoriesQuery = useNewsTopStoriesQuery();
   const bookmark = useNewsBookmarkMutation();
   const [gateOpen, setGateOpen] = useState(false);
   const [webHeight, setWebHeight] = useState(vs(240));
 
   const article = articleQuery.data?.article;
   const related = articleQuery.data?.related ?? [];
+  const topStories = (topStoriesQuery.data?.items ?? [])
+    .filter((item) => item.slug !== slug)
+    .slice(0, 5);
+  const moreToRead = related
+    .filter(
+      (item) =>
+        item.slug !== slug &&
+        !topStories.some((row) => row.id === item.id),
+    )
+    .slice(0, 4);
   const cover = resolveUploadUrl(article?.coverPhotoPath);
   const coverWidth = width - s(32);
 
@@ -280,7 +292,29 @@ export function NewsArticleScreen({ navigation, route }: Props) {
               }}
             />
 
-            {related.length ? (
+            {topStories.length ? (
+              <View
+                style={[
+                  styles.related,
+                  { borderTopColor: theme.colors.border },
+                ]}>
+                <AppText style={styles.relatedTitle} weight="bold">
+                  Top stories
+                </AppText>
+                {topStories.map((item, index) => (
+                  <NewsArticleCard
+                    key={item.id}
+                    article={item}
+                    index={index}
+                    onPress={() =>
+                      navigation.push('NewsArticle', { slug: item.slug })
+                    }
+                  />
+                ))}
+              </View>
+            ) : null}
+
+            {moreToRead.length ? (
               <View
                 style={[
                   styles.related,
@@ -289,7 +323,7 @@ export function NewsArticleScreen({ navigation, route }: Props) {
                 <AppText style={styles.relatedTitle} weight="bold">
                   More to read
                 </AppText>
-                {related.slice(0, 4).map((item, index) => (
+                {moreToRead.map((item, index) => (
                   <NewsArticleCard
                     key={item.id}
                     article={item}

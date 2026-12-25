@@ -47,6 +47,10 @@ export function AppNavigator() {
 
   const jumpTo = useCallback(
     (key: AppTabRouteKey) => {
+      if (key === 'mentor') {
+        navigation.navigate('App', { screen: 'mentor', params: {} });
+        return;
+      }
       navigation.navigate('App', { screen: key });
     },
     [navigation],
@@ -104,6 +108,10 @@ export function AppNavigator() {
                     (route) => route.name === name,
                   );
                   if (index === props.state.index) {
+                    return;
+                  }
+                  if (name === 'mentor') {
+                    props.navigation.navigate('mentor', {});
                     return;
                   }
                   props.navigation.navigate(name);

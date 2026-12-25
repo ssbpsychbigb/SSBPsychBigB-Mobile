@@ -5,12 +5,18 @@
 import { Image, Pressable, StyleSheet, Vibration, View } from 'react-native';
 import { Check, CheckCheck } from 'lucide-react-native';
 
+import { SharedPostCard } from '@/features/message/components/SharedPostCard';
+import { SharedStoryCard } from '@/features/message/components/SharedStoryCard';
 import {
   isMessageSeen,
   sameDay,
   threadDayLabel,
   threadTimeLabel,
 } from '@/features/message/lib/message-display';
+import {
+  parseSharedPostId,
+  sharedPostFallbackCaption,
+} from '@/features/message/lib/shared-post-message';
 import type { ThreadMessage } from '@/features/message/types/chat.types';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
@@ -26,6 +32,8 @@ export type ChatBubbleProps = {
   onLongPress?: (message: ThreadMessage) => void;
   onPress?: () => void;
   onImagePress?: (uri: string) => void;
+  onOpenPost?: (postId: string) => void;
+  onOpenStory?: (briefId: string) => void;
 };
 
 function hapticTap(): void {
@@ -48,6 +56,8 @@ export function ChatBubble({
   onLongPress,
   onPress,
   onImagePress,
+  onOpenPost,
+  onOpenStory,
 }: ChatBubbleProps) {
   const theme = useTheme();
   const deleted = message.status === 'deleted';
@@ -58,6 +68,7 @@ export function ChatBubble({
   );
   const isGif = !deleted && message.attachment?.kind === 'gif';
   const isFile = !deleted && message.attachment?.kind === 'file';
+  const sharedPostId = deleted ? null : parseSharedPostId(message.body);
   const seen =
     receiptsOn && mine && !deleted && isMessageSeen(message.sentAt, peerLastReadAt);
   const tickColor = seen ? '#B8E6FF' : 'rgba(255,255,255,0.72)';
@@ -92,6 +103,14 @@ export function ChatBubble({
         onPress={() => {
           if (selected) {
             onPress?.();
+            return;
+          }
+          if (sharedPostId && onOpenPost) {
+            onOpenPost(sharedPostId);
+            return;
+          }
+          if (message.brief?.id && onOpenStory) {
+            onOpenStory(message.brief.id);
             return;
           }
           if (imageUrl && message.attachment?.kind === 'image' && onImagePress) {
@@ -160,7 +179,28 @@ export function ChatBubble({
                 </AppText>
               ) : null}
 
-              {message.body ? (
+              {message.brief?.id ? (
+                <SharedStoryCard brief={message.brief} mine={mine} />
+              ) : null}
+
+              {sharedPostId ? (
+                <SharedPostCard
+                  fallbackCaption={sharedPostFallbackCaption(message.body)}
+                  mine={mine}
+                  postId={sharedPostId}
+                />
+              ) : message.brief?.id ? (
+                message.body &&
+                !/^shared a story with you/i.test(message.body) &&
+                !/^replied to your story/i.test(message.body) ? (
+                  <AppText
+                    color={mine ? 'inverse' : 'primary'}
+                    style={styles.body}
+                    variant="body">
+                    {message.body}
+                  </AppText>
+                ) : null
+              ) : message.body ? (
                 <AppText
                   color={mine ? 'inverse' : 'primary'}
                   style={styles.body}

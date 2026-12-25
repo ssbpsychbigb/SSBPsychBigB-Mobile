@@ -3,9 +3,9 @@
  */
 
 import { useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
-import { Share } from 'react-native';
 
 import { feedApi } from '@/features/feed/api/feed.api';
+import { usePostShare } from '@/features/feed/components/PostShareProvider';
 import { feedKeys } from '@/features/feed/hooks/useFeedQueries';
 import { bookmarkKeys, postKeys, trashKeys } from '@/features/feed/hooks/usePostQueries';
 import type { FeedPost } from '@/features/feed/types/feed.types';
@@ -22,6 +22,7 @@ export function invalidatePostSurfaces(queryClient: QueryClient): void {
   void queryClient.invalidateQueries({ queryKey: feedKeys.all });
   void queryClient.invalidateQueries({ queryKey: reelKeys.all });
   void queryClient.invalidateQueries({ queryKey: bookmarkKeys.all });
+  void queryClient.invalidateQueries({ queryKey: ['saved-library'] });
   void queryClient.invalidateQueries({ queryKey: trashKeys.all });
   void queryClient.invalidateQueries({ queryKey: postKeys.all });
   void queryClient.invalidateQueries({ queryKey: profilePostKeys.all });
@@ -32,6 +33,7 @@ function viewerState(post: FeedPost) {
     liked: Boolean(post.viewerState?.liked),
     bookmarked: Boolean(post.viewerState?.bookmarked),
     followingAuthor: Boolean(post.viewerState?.followingAuthor),
+    pollOptionId: post.viewerState?.pollOptionId ?? null,
   };
 }
 
@@ -43,6 +45,7 @@ export function usePostCardActions(
   patch: PostPatcher = () => undefined,
 ) {
   const queryClient = useQueryClient();
+  const { openShare } = usePostShare();
   const refresh = () => invalidatePostSurfaces(queryClient);
 
   const like = useMutation({
@@ -84,12 +87,7 @@ export function usePostCardActions(
   });
 
   const share = async (postId: string) => {
-    try {
-      const payload = await feedApi.sharePost(postId, token as string);
-      await Share.share({ message: payload.targets.copy || payload.url, url: payload.url });
-    } catch (error) {
-      showErrorToast(error, 'Could not share this post.', 'Post');
-    }
+    openShare(postId);
   };
 
   return {

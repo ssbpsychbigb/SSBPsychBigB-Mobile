@@ -5,6 +5,7 @@
 import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { BookOpen, Star } from 'lucide-react-native';
 
+import { examGoalLabel } from '@/features/auth/constants/exam-goals';
 import { courseCoverSource } from '@/features/learn/lib/course-cover';
 import {
   formatCoursePrice,
@@ -29,9 +30,7 @@ export function CourseExploreCard({ course, onPress }: CourseExploreCardProps) {
   const theme = useTheme();
   const cover = courseCoverSource(course);
   const duration = formatDurationMinutes(course.durationMinutes);
-  const exam = course.examGoals?.[0]
-    ? String(course.examGoals[0]).toUpperCase()
-    : '';
+  const exam = examGoalLabel(course.examGoals?.[0]);
 
   return (
     <Pressable

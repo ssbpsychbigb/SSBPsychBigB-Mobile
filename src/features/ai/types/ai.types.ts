@@ -9,10 +9,17 @@ export type AiStatus = {
   message: string;
 };
 
+export type MentorSuggestion = {
+  id: string;
+  exam: string;
+  question: string;
+};
+
 export type AiChatReply = {
   live: boolean;
   reply: string;
   error?: boolean;
+  suggestions?: MentorSuggestion[];
 };
 
 export type MentorRole = 'user' | 'mentor';

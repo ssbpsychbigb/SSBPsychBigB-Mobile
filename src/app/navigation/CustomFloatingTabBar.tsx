@@ -26,8 +26,9 @@ import { useAuthStore } from '@/features/auth';
 import { getUserInitials } from '@/features/home/lib/user-initials';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { fontSize, lineHeight, ms, vs } from '@/shared/lib/responsive';
+import { useKeyboardVisible } from '@/shared/lib/use-keyboard-overlap';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarInitials } from '@/shared/ui';
 
 /** Icon + label row height. */
 export const TAB_BAR_BASE_HEIGHT = vs(56);
@@ -57,6 +58,7 @@ export function CustomFloatingTabBar({
   const user = useAuthStore((state) => state.user);
   const accessToken = useAuthStore((state) => state.accessToken);
   const initials = getUserInitials(user?.fullName);
+  const keyboardVisible = useKeyboardVisible();
 
   const onHeightChange = useContext(BottomTabBarHeightCallbackContext);
   const bottomPad = Math.max(insets.bottom, vs(8));
@@ -93,15 +95,11 @@ export function CustomFloatingTabBar({
               : theme.palette.neutral[100],
           },
         ]}>
-        <AppText
-          style={{
-            color: focused ? active : inactive,
-            fontSize: fontSize(10),
-            lineHeight: lineHeight(10, 1.2),
-            fontFamily: resolveFontFamily('semibold'),
-          }}>
-          {initials}
-        </AppText>
+        <AvatarInitials
+          color={focused ? active : inactive}
+          label={initials}
+          size={ms(24)}
+        />
       </View>
     ) : (
       <UserRound color={color} size={ms(22)} strokeWidth={focused ? 2.5 : 2} />
@@ -111,6 +109,16 @@ export function CustomFloatingTabBar({
   useEffect(() => {
     return () => onHeightChange?.(0);
   }, [onHeightChange]);
+
+  useEffect(() => {
+    if (keyboardVisible) {
+      onHeightChange?.(0);
+    }
+  }, [keyboardVisible, onHeightChange]);
+
+  if (keyboardVisible) {
+    return null;
+  }
 
   return (
     <View
@@ -133,7 +141,7 @@ export function CustomFloatingTabBar({
             borderTopColor: theme.colors.border,
           },
         ]}>
-        <View style={[styles.row, { height: TAB_BAR_BASE_HEIGHT }]}>
+        <View style={[styles.row, { minHeight: TAB_BAR_BASE_HEIGHT }]}>
           {navigationState.routes.map((route, index) => {
             const focused = navigationState.index === index;
             const isCenter = route.key === 'mentor';
@@ -170,6 +178,8 @@ export function CustomFloatingTabBar({
                     position={position}>
                     {(isActive) => (
                       <AppText
+                        adjustsFontSizeToFit
+                        minimumFontScale={0.72}
                         numberOfLines={1}
                         style={[
                           styles.label,
@@ -301,10 +311,11 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   labelSlot: {
-    height: lineHeight(11, 1.27),
+    minHeight: lineHeight(11, 1.35),
     alignSelf: 'stretch',
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 2,
   },
   crossfade: {
     position: 'absolute',
@@ -319,7 +330,8 @@ const styles = StyleSheet.create({
     fontSize: fontSize(11),
     lineHeight: lineHeight(11, 1.27),
     textAlign: 'center',
-    includeFontPadding: false,
+    includeFontPadding: true,
+    width: '100%',
   },
   fab: {
     position: 'absolute',
@@ -342,5 +354,6 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
 });

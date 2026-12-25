@@ -93,7 +93,10 @@ export function StoryDrawCanvas({
   ).current;
 
   return (
-    <View style={[styles.wrap, { width, height }]} {...(editable ? pan.panHandlers : {})}>
+    <View
+      pointerEvents={editable ? 'auto' : 'none'}
+      style={[styles.wrap, { width, height }]}
+      {...(editable ? pan.panHandlers : {})}>
       <Svg height={height} width={width}>
         {strokes.map((stroke, index) => {
           const d = strokeToPath(stroke);

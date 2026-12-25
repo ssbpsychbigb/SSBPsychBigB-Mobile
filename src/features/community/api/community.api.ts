@@ -17,6 +17,7 @@ import type {
   CommunityResource,
   CommunityResourcesPage,
   CommunityResourceUpload,
+  CommunityAnalytics,
   CreateCommunityEventInput,
   CreateCommunityInput,
   CreateCommunityResourceInput,
@@ -372,6 +373,13 @@ export const communityApi = {
     return apiRequest<CommunityEvent>(
       `/communities/${encodeURIComponent(slug)}/events/${encodeURIComponent(eventId)}/rsvp`,
       { method: 'DELETE', token },
+    );
+  },
+
+  analytics(slug: string, token: string) {
+    return apiRequest<CommunityAnalytics>(
+      `/communities/${encodeURIComponent(slug)}/analytics`,
+      { token },
     );
   },
 };

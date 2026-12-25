@@ -1,6 +1,6 @@
 /**
  * Defence AI Mentor — center-tab chat (ChatGPT-clean).
- * API: GET /ai/status · POST /ai/mentor/chat
+ * API: GET /ai/status · GET /ai/mentor/suggestions · POST /ai/mentor/chat
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -9,6 +9,7 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -21,14 +22,20 @@ import { useAuthStore } from '@/features/auth/store/auth.store';
 import { MentorBubble } from '@/features/ai/components/MentorBubble';
 import { MentorComposer } from '@/features/ai/components/MentorComposer';
 import { MentorEmptyState } from '@/features/ai/components/MentorEmptyState';
+import { MentorSuggestionChips } from '@/features/ai/components/MentorSuggestionChips';
 import { MentorTypingDots } from '@/features/ai/components/MentorTypingDots';
 import {
   useAiMentorChatMutation,
   useAiStatusQuery,
+  useMentorSuggestionsQuery,
 } from '@/features/ai/hooks/useAiQueries';
 import type { MentorPrompt } from '@/features/ai/lib/mentor-prompts';
-import type { MentorMessage } from '@/features/ai/types/ai.types';
-import { ms, vs } from '@/shared/lib/responsive';
+import {
+  mentorExamQuery,
+  mentorWelcomeLine,
+} from '@/features/ai/lib/mentor-welcome';
+import type { MentorMessage, MentorSuggestion } from '@/features/ai/types/ai.types';
+import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
 import { AppText, Screen, ScreenHeader, Spinner } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
@@ -51,17 +58,26 @@ export function AiMentorScreen({ route }: Props) {
 
   const [draft, setDraft] = useState('');
   const [messages, setMessages] = useState<MentorMessage[]>([]);
+  const [followUps, setFollowUps] = useState<MentorSuggestion[]>([]);
   const [gateOpen, setGateOpen] = useState(false);
   const initialPrompt = route.params?.initialPrompt?.trim();
-  const bootPromptUsed = useRef(false);
+  const courseId = route.params?.courseId?.trim();
+  const courseTitle = route.params?.courseTitle?.trim();
+  const nonce = route.params?.nonce;
+  const bootKey = `${nonce || ''}:${courseId || ''}:${initialPrompt || ''}`;
+  const bootPromptUsed = useRef<string | null>(null);
 
   const statusQuery = useAiStatusQuery(true);
+  const exam = mentorExamQuery(user);
+  const suggestionsQuery = useMentorSuggestionsQuery(exam, isAuthed);
   const chatMutation = useAiMentorChatMutation();
 
   const firstName = user?.fullName?.trim().split(/\s+/)[0];
-  const examGoal = user?.examGoal || user?.examGoals?.[0];
   const live = statusQuery.data?.live;
   const busy = chatMutation.isPending;
+  const serverSuggestions = suggestionsQuery.data?.items ?? [];
+  const useLocalPrompts =
+    !isAuthed || suggestionsQuery.isError || (!suggestionsQuery.isPending && serverSuggestions.length === 0);
 
   const scrollToEnd = useCallback(() => {
     requestAnimationFrame(() => {
@@ -80,6 +96,7 @@ export function AiMentorScreen({ route }: Props) {
         return;
       }
 
+      setFollowUps([]);
       setMessages((prev) => [
         ...prev,
         {
@@ -93,7 +110,11 @@ export function AiMentorScreen({ route }: Props) {
       scrollToEnd();
 
       try {
-        const result = await chatMutation.mutateAsync({ message: text });
+        const result = await chatMutation.mutateAsync({
+          message: text,
+          courseId: courseId || undefined,
+          examGoals: user?.examGoals,
+        });
         setMessages((prev) => [
           ...prev,
           {
@@ -103,6 +124,7 @@ export function AiMentorScreen({ route }: Props) {
             createdAt: Date.now(),
           },
         ]);
+        setFollowUps(result.suggestions ?? []);
         scrollToEnd();
       } catch (error) {
         showErrorToast(error, 'Could not reach the mentor.', 'Mentor');
@@ -118,27 +140,41 @@ export function AiMentorScreen({ route }: Props) {
         scrollToEnd();
       }
     },
-    [busy, chatMutation, isAuthed, scrollToEnd],
+    [busy, chatMutation, courseId, isAuthed, scrollToEnd, user?.examGoals],
   );
 
   useEffect(() => {
-    if (!initialPrompt || bootPromptUsed.current) {
+    if (!courseId && !initialPrompt) {
       return;
     }
-    bootPromptUsed.current = true;
-    void sendMessage(initialPrompt);
-  }, [initialPrompt, sendMessage]);
+    if (bootPromptUsed.current === bootKey) {
+      return;
+    }
+    bootPromptUsed.current = bootKey;
+    setMessages([]);
+    setFollowUps([]);
+    setDraft('');
+    if (initialPrompt) {
+      void sendMessage(initialPrompt);
+    }
+  }, [bootKey, courseId, initialPrompt, sendMessage]);
 
   const clearChat = () => {
-    if (!messages.length) {
+    if (!messages.length && !followUps.length) {
       return;
     }
     setMessages([]);
+    setFollowUps([]);
     showToast.info('New chat', 'Ask a fresh question.');
   };
 
   const empty = messages.length === 0 && !busy;
   const firstNameSafe = firstName && firstName.length > 1 ? firstName : undefined;
+  const subtitle = courseTitle
+    ? `Asking about ${courseTitle}`
+    : live
+      ? 'Live defence coach'
+      : 'Defence prep · demo until API key';
 
   return (
     <Screen
@@ -156,7 +192,7 @@ export function AiMentorScreen({ route }: Props) {
               Mentor
             </AppText>
             <AppText color="muted" numberOfLines={1} variant="caption">
-              {live ? 'Live defence coach' : 'Defence prep · demo until API key'}
+              {subtitle}
             </AppText>
           </View>
           {messages.length ? (
@@ -183,14 +219,28 @@ export function AiMentorScreen({ route }: Props) {
           {statusQuery.isLoading && empty ? (
             <Spinner fullScreen label="Opening mentor" />
           ) : empty ? (
-            <MentorEmptyState
-              disabled={busy}
-              examGoal={examGoal}
-              firstName={firstNameSafe}
-              onPickPrompt={(prompt: MentorPrompt) => {
-                void sendMessage(prompt.prompt);
-              }}
-            />
+            <ScrollView
+              contentContainerStyle={styles.emptyScroll}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator={false}>
+              {suggestionsQuery.isPending && isAuthed ? (
+                <Spinner label="Loading questions" />
+              ) : (
+                <MentorEmptyState
+                  disabled={busy}
+                  firstName={firstNameSafe}
+                  onPickPrompt={(prompt: MentorPrompt) => {
+                    void sendMessage(prompt.prompt);
+                  }}
+                  onPickQuestion={(question) => {
+                    void sendMessage(question);
+                  }}
+                  suggestions={serverSuggestions}
+                  useLocalPrompts={useLocalPrompts}
+                  welcome={mentorWelcomeLine(user)}
+                />
+              )}
+            </ScrollView>
           ) : (
             <FlatList
               contentContainerStyle={styles.list}
@@ -204,7 +254,23 @@ export function AiMentorScreen({ route }: Props) {
               )}
               showsVerticalScrollIndicator={false}
               style={styles.flex}
-              ListFooterComponent={busy ? <MentorTypingDots /> : null}
+              ListFooterComponent={
+                busy ? (
+                  <MentorTypingDots />
+                ) : followUps.length ? (
+                  <View style={styles.followUps}>
+                    <AppText color="muted" variant="caption" weight="semibold">
+                      FOLLOW UP
+                    </AppText>
+                    <MentorSuggestionChips
+                      items={followUps.slice(0, 4)}
+                      onPick={(question) => {
+                        void sendMessage(question);
+                      }}
+                    />
+                  </View>
+                ) : null
+              }
             />
           )}
         </View>
@@ -218,7 +284,7 @@ export function AiMentorScreen({ route }: Props) {
       </KeyboardAvoidingView>
 
       <JoinToContinueSheet
-        message="Sign in to ask the defence mentor about NDA, CDS, AFCAT, and SSB."
+        message="Sign in to ask Mentor about the subjects saved on your profile."
         onClose={() => setGateOpen(false)}
         title="Join to ask Mentor"
         visible={gateOpen}
@@ -251,9 +317,19 @@ const styles = StyleSheet.create({
     width: ms(40),
     marginLeft: ms(8),
   },
+  emptyScroll: {
+    flexGrow: 1,
+    paddingBottom: vs(36),
+  },
   list: {
     paddingTop: vs(12),
-    paddingBottom: vs(12),
+    paddingBottom: vs(28),
     flexGrow: 1,
+  },
+  followUps: {
+    paddingHorizontal: s(16),
+    paddingTop: vs(4),
+    paddingBottom: vs(16),
+    gap: vs(8),
   },
 });

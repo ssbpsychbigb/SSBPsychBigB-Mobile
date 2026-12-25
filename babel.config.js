@@ -24,6 +24,8 @@ module.exports = function (api) {
         },
       ],
       './scripts/babel-plugin-inline-app-env.js',
+      // mediasoup-client uses `export * as`, which Metro needs transformed.
+      '@babel/plugin-transform-export-namespace-from',
       // ! Reanimated 4: worklets plugin must be listed last (not reanimated/plugin).
       'react-native-worklets/plugin',
     ],

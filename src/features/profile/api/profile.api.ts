@@ -7,6 +7,7 @@ import type { PickedAsset } from '@/features/auth/types/register-form';
 import { apiRequest } from '@/shared/api';
 import type { FeedPage } from '@/features/feed/types/feed.types';
 import type {
+  InstituteFacultyMember,
   MemberProfile,
   ProfileAchievement,
   TimelineEvent,
@@ -39,6 +40,7 @@ export type ProfileEditInput = {
   languages?: string[] | string;
   hobbies?: string;
   examGoal?: string;
+  examGoals?: string[];
   preferredService?: string;
   targetEntry?: string;
   ssbBoard?: string;
@@ -87,6 +89,13 @@ export const profileApi = {
     return apiRequest<MemberProfile>(`/profile/${encodeURIComponent(username)}`, {
       token,
     });
+  },
+
+  getFaculty(username: string, token?: string | null) {
+    return apiRequest<{ items: InstituteFacultyMember[] }>(
+      `/profile/${encodeURIComponent(username)}/faculty`,
+      { token },
+    );
   },
 
   getPosts(

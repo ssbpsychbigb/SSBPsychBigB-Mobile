@@ -45,36 +45,36 @@ describe('resolveDevApiBaseUrl', () => {
     expect(
       resolveDevApiBaseUrl({
         androidEmulator: false,
-        envLocal: 'http://127.0.0.1:5000/api/v1',
+        envLocal: 'http://127.0.0.1:5001/api/v1',
         lanHost: '192.168.1.3',
         metroHost: null,
         platform: 'android',
       }),
-    ).toBe('http://192.168.1.3:5000/api/v1');
+    ).toBe('http://192.168.1.3:5001/api/v1');
   });
 
   it('prefers a real LAN override in .env', () => {
     expect(
       resolveDevApiBaseUrl({
         androidEmulator: false,
-        envLocal: 'http://192.168.1.9:5000/api/v1',
+        envLocal: 'http://192.168.1.9:5001/api/v1',
         lanHost: '192.168.1.3',
         metroHost: '192.168.1.3',
         platform: 'android',
       }),
-    ).toBe('http://192.168.1.9:5000/api/v1');
+    ).toBe('http://192.168.1.9:5001/api/v1');
   });
 
   it('maps the Android emulator to 10.0.2.2', () => {
     expect(
       resolveDevApiBaseUrl({
         androidEmulator: true,
-        envLocal: 'http://127.0.0.1:5000/api/v1',
+        envLocal: 'http://127.0.0.1:5001/api/v1',
         lanHost: '192.168.1.3',
         metroHost: '10.0.2.2',
         platform: 'android',
       }),
-    ).toBe('http://10.0.2.2:5000/api/v1');
+    ).toBe('http://10.0.2.2:5001/api/v1');
   });
 });
 
@@ -92,6 +92,6 @@ describe('normalizeApiBaseUrl', () => {
   });
 
   it('ignores example placeholders', () => {
-    expect(normalizeApiBaseUrl('http://YOUR_PC_IP:5000/api/v1')).toBeNull();
+    expect(normalizeApiBaseUrl('http://YOUR_PC_IP:5001/api/v1')).toBeNull();
   });
 });

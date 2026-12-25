@@ -50,7 +50,41 @@ export function notificationTarget(item: AppNotification): NotificationTarget {
         : { type: 'root', name: 'Learn', params: { hub: 'tests' } };
     case 'profile':
       return { type: 'tab', key: 'profile' };
+    case 'institute':
+      if (id === 'courses' && sub) {
+        return {
+          type: 'root',
+          name: 'StudioCourseEdit',
+          params: { courseId: sub },
+        };
+      }
+      if (id === 'courses') {
+        return { type: 'root', name: 'InstituteCourses', params: undefined };
+      }
+      return { type: 'root', name: 'Workspace', params: undefined };
+    case 'educator':
+      if (id === 'courses' && sub) {
+        return {
+          type: 'root',
+          name: 'StudioCourseEdit',
+          params: { courseId: sub },
+        };
+      }
+      if (id === 'courses') {
+        return { type: 'root', name: 'StudioCourses', params: undefined };
+      }
+      if (id === 'collaborations') {
+        return {
+          type: 'root',
+          name: 'EducatorCollaborations',
+          params: undefined,
+        };
+      }
+      return { type: 'root', name: 'Workspace', params: undefined };
     default:
+      if (item.kind === 'institute') {
+        return { type: 'root', name: 'Workspace', params: undefined };
+      }
       return null;
   }
 }

@@ -18,6 +18,7 @@ import {
   useChallengeItemMutation,
   useUnbookmarkItemMutation,
 } from '@/features/assessments/hooks/useAssessmentQueries';
+import { useKeyboardOverlap } from '@/shared/lib/use-keyboard-overlap';
 import {
   BOOKMARK_FOLDERS,
   CHALLENGE_REASONS,
@@ -39,6 +40,7 @@ type SheetFrameProps = {
 function SheetFrame({ visible, title, onClose, children }: SheetFrameProps) {
   const theme = useTheme();
   const bottom = useScreenBottomPadding(vs(16));
+  const keyboardOverlap = useKeyboardOverlap(visible);
 
   return (
     <Modal animationType="fade" onRequestClose={onClose} transparent visible={visible}>
@@ -52,7 +54,8 @@ function SheetFrame({ visible, title, onClose, children }: SheetFrameProps) {
               styles.sheet,
               {
                 backgroundColor: theme.colors.background,
-                paddingBottom: bottom,
+                paddingBottom:
+                  bottom + (Platform.OS === 'android' ? keyboardOverlap : 0),
               },
             ]}>
             <View style={[styles.handle, { backgroundColor: theme.colors.border }]} />

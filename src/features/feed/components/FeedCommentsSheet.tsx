@@ -5,7 +5,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
-  Image,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,19 +12,28 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { ArrowUp, Heart, MessageCircle, MessageSquareX, Pin, X } from 'lucide-react-native';
+import {
+  ArrowUp,
+  CheckCircle2,
+  Heart,
+  MessageCircle,
+  MessageSquareX,
+  Pin,
+  X,
+} from 'lucide-react-native';
 
 import { JoinToContinueSheet } from '@/features/auth/components/JoinToContinueSheet';
+import { useAuthStore } from '@/features/auth/store/auth.store';
 import { feedApi } from '@/features/feed/api/feed.api';
 import { SelfAvatar } from '@/features/feed/components/ComposeParts';
 import { formatPostTime } from '@/features/feed/lib/to-feed-card-post';
-import type { FeedComment } from '@/features/feed/types/feed.types';
+import type { FeedComment, FeedPost } from '@/features/feed/types/feed.types';
 import { getUserInitials } from '@/features/home/lib/user-initials';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, ConfirmModal, KeyboardSheet, Spinner, useDiscardGuard } from '@/shared/ui';
+import { AppText, AvatarFace, ConfirmModal, KeyboardSheet, Spinner, useDiscardGuard } from '@/shared/ui';
 import { showErrorToast } from '@/shared/ui/toast';
 
 const MAX_COMMENT_LENGTH = 2000;
@@ -85,6 +93,9 @@ export function FeedCommentsSheet({
   const [joinOpen, setJoinOpen] = useState(false);
   const [canPin, setCanPin] = useState(false);
   const [pinningId, setPinningId] = useState<string | null>(null);
+  const [post, setPost] = useState<FeedPost | null>(null);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const viewerId = useAuthStore((state) => state.user?.id);
 
   const tree = useMemo(() => buildTree(items), [items]);
   const guard = useDiscardGuard(draft.trim().length > 0 && !sending, onClose, visible);
@@ -94,6 +105,7 @@ export function FeedCommentsSheet({
       setDraft('');
       setReplyTo(null);
       setOpenReplies({});
+      setPost(null);
       return;
     }
     if (!postId) {
@@ -117,6 +129,18 @@ export function FeedCommentsSheet({
       .finally(() => {
         if (!cancelled) {
           setLoading(false);
+        }
+      });
+    feedApi
+      .getPost(postId, token)
+      .then((nextPost) => {
+        if (!cancelled) {
+          setPost(nextPost);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPost(null);
         }
       });
     return () => {
@@ -214,6 +238,40 @@ export function FeedCommentsSheet({
     }
   };
 
+  const acceptedAnswerId = post?.question?.acceptedAnswerId ?? null;
+  const canAcceptAnswer =
+    Boolean(token) &&
+    post?.type === 'question' &&
+    Boolean(viewerId) &&
+    String(post.authorId) === String(viewerId) &&
+    !acceptedAnswerId;
+
+  const acceptAnswer = async (comment: FeedComment) => {
+    if (!postId || !requireAuth() || acceptingId || comment.parentCommentId) {
+      return;
+    }
+    setAcceptingId(comment.id);
+    try {
+      const result = await feedApi.acceptAnswer(postId, comment.id, token as string);
+      setPost((current) =>
+        current
+          ? {
+              ...current,
+              question: {
+                isAskMentor: Boolean(current.question?.isAskMentor),
+                acceptedAnswerId: result.acceptedAnswerId,
+              },
+            }
+          : current,
+      );
+      onAdded();
+    } catch (error) {
+      showErrorToast(error, 'Could not mark this as the best answer.', 'Comments');
+    } finally {
+      setAcceptingId(null);
+    }
+  };
+
   const insertEmoji = (emoji: string) => {
     if (!requireAuth()) {
       return;
@@ -240,16 +298,11 @@ export function FeedCommentsSheet({
               isReply ? styles.avatarSmall : null,
               { backgroundColor: theme.colors.primary },
             ]}>
-            {resolveUploadUrl(node.author?.profilePhotoPath) ? (
-              <Image
-                source={{ uri: resolveUploadUrl(node.author?.profilePhotoPath) as string }}
-                style={StyleSheet.absoluteFill}
-              />
-            ) : (
-              <AppText color="inverse" variant="caption" weight="semibold">
-                {getUserInitials(node.author?.fullName)}
-              </AppText>
-            )}
+            <AvatarFace
+              label={getUserInitials(node.author?.fullName)}
+              size={isReply ? ms(28) : ms(34)}
+              uri={resolveUploadUrl(node.author?.profilePhotoPath)}
+            />
           </Pressable>
           <View style={styles.copy}>
             {!isReply && node.pinnedAt ? (
@@ -257,6 +310,21 @@ export function FeedCommentsSheet({
                 <Pin color={theme.colors.primary} size={ms(11)} strokeWidth={2.4} />
                 <AppText color="brand" variant="caption" weight="semibold">
                   Pinned
+                </AppText>
+              </View>
+            ) : null}
+            {!isReply && acceptedAnswerId === node.id ? (
+              <View
+                style={[
+                  styles.bestAnswer,
+                  {
+                    backgroundColor:
+                      theme.mode === 'dark' ? 'rgba(34, 197, 94, 0.16)' : '#ECFDF3',
+                  },
+                ]}>
+                <CheckCircle2 color={theme.colors.success} size={ms(12)} strokeWidth={2.3} />
+                <AppText color="brand" variant="caption" weight="semibold">
+                  Best answer
                 </AppText>
               </View>
             ) : null}
@@ -287,6 +355,15 @@ export function FeedCommentsSheet({
                   onPress={() => void pinComment(node)}>
                   <AppText color="brand" variant="caption" weight="semibold">
                     {node.pinnedAt ? 'Unpin' : 'Pin'}
+                  </AppText>
+                </Pressable>
+              ) : null}
+              {!isReply && canAcceptAnswer ? (
+                <Pressable
+                  disabled={acceptingId === node.id}
+                  onPress={() => void acceptAnswer(node)}>
+                  <AppText color="brand" variant="caption" weight="semibold">
+                    {acceptingId === node.id ? 'Accepting…' : 'Accept answer'}
                   </AppText>
                 </Pressable>
               ) : null}
@@ -605,6 +682,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(4),
+    marginBottom: vs(2),
+  },
+  bestAnswer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: s(4),
+    borderRadius: ms(8),
+    paddingHorizontal: s(8),
+    paddingVertical: vs(3),
     marginBottom: vs(2),
   },
   nameRow: {

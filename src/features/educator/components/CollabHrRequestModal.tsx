@@ -9,7 +9,6 @@ import {
   Modal,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   TextInput,
   View,
@@ -24,7 +23,9 @@ import {
   toIsoDate,
 } from '@/shared/ui/AppDateField';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
+import { useKeyboardOverlap } from '@/shared/lib/use-keyboard-overlap';
 import { useTheme } from '@/shared/theme';
+import { KeyboardAwareScrollView } from '@/shared/ui/KeyboardAwareScrollView';
 import { AppText } from '@/shared/ui/Text';
 
 export type CollabHrMode = 'leave' | 'resign';
@@ -82,6 +83,7 @@ export function CollabHrRequestModal({
   onSubmit,
 }: CollabHrRequestModalProps) {
   const theme = useTheme();
+  const keyboardOverlap = useKeyboardOverlap(visible);
   const [reason, setReason] = useState('');
   const [leaveStartsAt, setLeaveStartsAt] = useState(todayIso());
   const [leaveEndsAt, setLeaveEndsAt] = useState(todayIso());
@@ -157,7 +159,10 @@ export function CollabHrRequestModal({
         />
         <KeyboardAvoidingView
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.sheetWrap}>
+          style={[
+            styles.sheetWrap,
+            Platform.OS === 'android' ? { paddingBottom: keyboardOverlap } : null,
+          ]}>
           <View
             style={[
               styles.card,
@@ -167,9 +172,8 @@ export function CollabHrRequestModal({
                 maxHeight: MODAL_MAX_HEIGHT,
               },
             ]}>
-            <ScrollView
+            <KeyboardAwareScrollView
               bounces={false}
-              keyboardShouldPersistTaps="handled"
               nestedScrollEnabled
               showsVerticalScrollIndicator={false}
               style={styles.bodyScroll}
@@ -259,7 +263,7 @@ export function CollabHrRequestModal({
                   {error}
                 </AppText>
               ) : null}
-            </ScrollView>
+            </KeyboardAwareScrollView>
 
             <View
               style={[

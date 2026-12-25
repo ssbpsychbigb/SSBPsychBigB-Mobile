@@ -2,7 +2,7 @@
  * Course detail — one scroll (cover + content). Sticky enroll dock.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Image,
   Pressable,
@@ -31,8 +31,11 @@ import type { RootStackParamList } from '@/app/navigation/types';
 import { JoinToContinueSheet } from '@/features/auth/components/JoinToContinueSheet';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { CourseTestsSection } from '@/features/assessments/components/CourseTestsSection';
+import { CourseAnnouncementsPanel } from '@/features/learn/components/CourseAnnouncementsPanel';
+import { CourseAskMentorCard } from '@/features/learn/components/CourseAskMentorCard';
 import { CourseEngagementSection } from '@/features/learn/components/CourseEngagementSection';
 import { CourseProgressPanel } from '@/features/learn/components/CourseProgressPanel';
+import { CourseStatusBanner } from '@/features/learn/components/CourseStatusBanner';
 import { WishlistHeart } from '@/features/learn/components/WishlistHeart';
 import {
   useCourseDetailQuery,
@@ -46,6 +49,7 @@ import {
   formatLessonClock,
   instructorLabel,
 } from '@/features/learn/lib/format-course';
+import { rememberOpenedCourse } from '@/features/learn/lib/last-opened-course';
 import {
   useScreenBottomPadding,
   useScreenTopPadding,
@@ -70,6 +74,7 @@ export function CourseDetailScreen({ navigation, route }: Props) {
   const dockPad = useScreenBottomPadding(vs(16));
   const { slug } = route.params;
   const token = useAuthStore((state) => state.accessToken);
+  const userId = useAuthStore((state) => state.user?.id);
   const detail = useCourseDetailQuery(slug);
   const enroll = useEnrollCourseMutation(slug);
   const [joinOpen, setJoinOpen] = useState(false);
@@ -78,7 +83,20 @@ export function CourseDetailScreen({ navigation, route }: Props) {
   const course = detail.data;
   const cover = course ? courseCoverSource(course) : null;
   const enrolled = Boolean(course?.enrollment);
+  const staff = Boolean(course?.isStaff);
+  const unpublished = course?.status === 'unpublished';
   const free = (course?.price ?? 0) <= 0;
+
+  useEffect(() => {
+    if (!userId || !course?.slug || !(course.enrollment || course.isStaff)) {
+      return;
+    }
+    rememberOpenedCourse({
+      userId,
+      slug: course.slug,
+      title: course.title,
+    });
+  }, [course, userId]);
 
   const firstLesson = useMemo(() => {
     const lessons = course?.sections.flatMap((section) => section.lessons) ?? [];
@@ -123,6 +141,9 @@ export function CourseDetailScreen({ navigation, route }: Props) {
       setJoinOpen(true);
       return;
     }
+    if (staff || unpublished) {
+      return;
+    }
     if (free || course.canEnrollFree) {
       enroll.mutate(undefined, {
         onSuccess: (result) => {
@@ -161,18 +182,29 @@ export function CourseDetailScreen({ navigation, route }: Props) {
           Course unavailable
         </AppText>
         <AppText color="secondary" variant="body">
-          This listing may be unpublished.
+          This course is off the catalogue or no longer available. Enrolled learners keep access from My learning, a notification, or the last opened course.
         </AppText>
       </Screen>
     );
   }
 
-  const canStartFree = !enrolled && (free || course.canEnrollFree);
+  const canStartFree = !enrolled && !staff && !unpublished && (free || course.canEnrollFree);
+  const canBuy = !enrolled && !staff && !unpublished && !free && !course.canEnrollFree;
+  const showPrimary = enrolled || canStartFree || canBuy;
   const primaryLabel = enrolled
     ? 'Continue'
     : canStartFree
       ? 'Enroll for free'
       : 'Buy';
+  const dockHint = staff
+    ? 'You manage this course. Learners see buy or enrol here.'
+    : unpublished && !enrolled
+      ? 'Not open for new enrolments.'
+      : enrolled
+        ? `${Math.round(course.enrollment?.progressPct || 0)}% complete`
+        : free
+          ? 'Join instantly'
+          : 'One-time purchase. GST is included in the price.';
 
   return (
     <Screen
@@ -256,6 +288,7 @@ export function CourseDetailScreen({ navigation, route }: Props) {
           <AppText variant="title" weight="bold">
             {course.title}
           </AppText>
+          {unpublished ? <CourseStatusBanner enrolled={enrolled} /> : null}
           <AppText color="secondary" variant="caption">
             {instructorLabel(course)}
             {course.institute?.name ? ` · ${course.institute.name}` : ''}
@@ -377,6 +410,11 @@ export function CourseDetailScreen({ navigation, route }: Props) {
           />
 
           <CourseProgressPanel course={course} />
+          <CourseAnnouncementsPanel
+            enabled={Boolean(token) && (enrolled || staff)}
+            slug={course.slug}
+          />
+          <CourseAskMentorCard courseId={course.id} courseTitle={course.title} />
           <CourseEngagementSection course={course} />
         </View>
       </AnimatedScroll>
@@ -391,30 +429,28 @@ export function CourseDetailScreen({ navigation, route }: Props) {
           },
         ]}>
         <View style={styles.dockCopy}>
-          <AppText variant="label" weight="bold">
+          <AppText style={styles.dockPrice} variant="label" weight="bold">
             {formatCoursePrice(course.price, course.currency)}
           </AppText>
-          <AppText color="muted" numberOfLines={1} variant="caption">
-            {enrolled
-              ? `${Math.round(course.enrollment?.progressPct || 0)}% complete`
-              : free
-                ? 'Join instantly'
-                : 'Secure checkout'}
+          <AppText color="muted" style={styles.dockHint} variant="caption">
+            {dockHint}
           </AppText>
         </View>
-        <Button
-          fullWidth
-          loading={enroll.isPending}
-          onPress={onPrimary}
-          size="lg"
-          variant="primary">
-          <AppText
-            color="inverse"
-            variant="label"
-            weight="bold">
-            {primaryLabel}
-          </AppText>
-        </Button>
+        {showPrimary ? (
+          <Button
+            fullWidth
+            loading={enroll.isPending}
+            onPress={onPrimary}
+            size="lg"
+            variant="primary">
+            <AppText
+              color="inverse"
+              variant="label"
+              weight="bold">
+              {primaryLabel}
+            </AppText>
+          </Button>
+        ) : null}
       </View>
 
       <JoinToContinueSheet
@@ -541,9 +577,12 @@ const styles = StyleSheet.create({
     gap: vs(10),
   },
   dockCopy: {
-    flexDirection: 'row',
-    alignItems: 'baseline',
-    justifyContent: 'space-between',
-    gap: s(12),
+    gap: vs(4),
+  },
+  dockPrice: {
+    flexShrink: 0,
+  },
+  dockHint: {
+    minWidth: 0,
   },
 });

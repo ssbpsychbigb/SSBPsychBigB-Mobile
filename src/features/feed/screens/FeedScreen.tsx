@@ -32,11 +32,16 @@ import {
 } from '@/features/feed/components/DayBriefComposeSheet';
 import { DayBriefStrip } from '@/features/feed/components/DayBriefStrip';
 import { DayBriefViewer } from '@/features/feed/components/DayBriefViewer';
+import { HighlightSaveSheet } from '@/features/feed/components/HighlightSaveSheet';
 import { DayBriefViewersSheet } from '@/features/feed/components/DayBriefViewersSheet';
 import { NewMessageSheet } from '@/features/message/components/NewMessageSheet';
 import { chatApi } from '@/features/message/api/chat.api';
 import type { ChatPerson } from '@/features/message/types/chat.types';
-import type { DayBriefItem, DayBriefTray } from '@/features/feed/types/feed.types';
+import type {
+  DayBriefHighlight,
+  DayBriefItem,
+  DayBriefTray,
+} from '@/features/feed/types/feed.types';
 import { FeedCommentsSheet } from '@/features/feed/components/FeedCommentsSheet';
 import { EditPostSheet, type EditPostTarget } from '@/features/feed/components/EditPostSheet';
 import {
@@ -44,8 +49,12 @@ import {
   type FeedComposeInput,
 } from '@/features/feed/components/FeedComposeSheet';
 import { FeedComposerCard } from '@/features/feed/components/FeedComposerCard';
+import { FeedMySpaceStrip } from '@/features/feed/components/FeedMySpaceStrip';
 import { FeedHeader } from '@/features/feed/components/FeedHeader';
+import { resolveWorkspaceIdentity } from '@/features/auth/lib/auth-routing';
+import { showsStudentMySpace } from '@/features/home/screens/HomeScreen';
 import { FeedPostCard } from '@/features/feed/components/FeedPostCard';
+import { usePostShare } from '@/features/feed/components/PostShareProvider';
 import {
   FeedPostMenu,
   FeedReportSheet,
@@ -66,6 +75,7 @@ import { bookmarkKeys } from '@/features/feed/hooks/usePostQueries';
 import { draftKeys } from '@/features/feed/hooks/usePostDrafts';
 import { buildDayBriefStrip } from '@/features/feed/lib/build-day-brief-strip';
 import { groupDayBriefs } from '@/features/feed/lib/group-day-briefs';
+import { payloadFromCompose } from '@/features/feed/lib/compose-post-payload';
 import { resolveComposeMedia } from '@/features/feed/lib/upload-post-image';
 import { toFeedCardPost } from '@/features/feed/lib/to-feed-card-post';
 import { chatKeys, useChatUnreadQuery } from '@/features/message/hooks/useChatQueries';
@@ -155,6 +165,7 @@ export function FeedScreen() {
   const openRegister = useOpenAuth('Register');
   const goRoot = useRootNavigate();
   const { jumpTo, requestReelCompose } = useAppTabsActions();
+  const { openShare } = usePostShare();
 
   const openMemberProfile = (username?: string, name?: string) => {
     if (!username?.trim()) {
@@ -167,6 +178,9 @@ export function FeedScreen() {
   const [tab, setTab] = useState<FeedTabKey>('forYou');
   const [gate, setGate] = useState<GateReason | null>(null);
   const [composeOpen, setComposeOpen] = useState(false);
+  const [composeType, setComposeType] = useState<'text' | 'poll' | 'question' | 'achievement'>(
+    'text',
+  );
   const [briefComposeOpen, setBriefComposeOpen] = useState(false);
   const [briefSeedCaption, setBriefSeedCaption] = useState<string | undefined>();
   const [commentPostId, setCommentPostId] = useState<string | null>(null);
@@ -175,10 +189,14 @@ export function FeedScreen() {
   const [viewersBriefId, setViewersBriefId] = useState<string | null>(null);
   const [shareBrief, setShareBrief] = useState<DayBriefItem | null>(null);
   const [shareBusy, setShareBusy] = useState(false);
+  const [highlightBrief, setHighlightBrief] = useState<DayBriefItem | null>(null);
+  const [highlightChoices, setHighlightChoices] = useState<DayBriefHighlight[]>([]);
+  const [highlightBusy, setHighlightBusy] = useState(false);
   const [menuTarget, setMenuTarget] = useState<FeedPostMenuTarget | null>(null);
   const [editTarget, setEditTarget] = useState<EditPostTarget | null>(null);
   const [reportPostId, setReportPostId] = useState<string | null>(null);
   const [deletePostId, setDeletePostId] = useState<string | null>(null);
+  const workspaceIdentity = user ? resolveWorkspaceIdentity(user) : null;
 
   const timelineEnabled = tab !== 'following' || isAuthed;
   const timelineQuery = useFeedTimelineQuery(tab, accessToken, timelineEnabled);
@@ -332,6 +350,7 @@ export function FeedScreen() {
     },
     onSettled: () => {
       void queryClient.invalidateQueries({ queryKey: bookmarkKeys.all });
+      void queryClient.invalidateQueries({ queryKey: ['saved-library'] });
     },
   });
 
@@ -432,13 +451,7 @@ export function FeedScreen() {
       }
       const media = await resolveComposeMedia(input.media ?? [], accessToken);
       const post = await feedApi.createPost(
-        {
-          content: input.content,
-          type: media?.length ? 'image' : 'text',
-          visibility: 'public',
-          categories: ['motivation'],
-          media,
-        },
+        payloadFromCompose(input, media),
         accessToken,
       );
       if (input.draftId) {
@@ -474,6 +487,7 @@ export function FeedScreen() {
           : undefined,
         backgroundColor: input.backgroundColor,
         overlayText: input.overlayText,
+        overlayStyle: input.overlayStyle,
         musicId: input.musicId,
         musicLabel: input.musicLabel,
         stickers: input.stickers,
@@ -548,7 +562,7 @@ export function FeedScreen() {
           mediaType: media.mediaType === 'video' ? 'video' : 'image',
           thumbnailUrl: media.thumbnail || media.url,
           durationSec: media.mediaType === 'video' ? 12 : 6,
-          visibility: 'public',
+          visibility: 'followers',
         });
       }
       const text = (post.content || '').trim();
@@ -560,12 +574,12 @@ export function FeedScreen() {
         overlayText: text.slice(0, 160),
         mediaType: 'text',
         durationSec: 8,
-        visibility: 'public',
+        visibility: 'followers',
       });
     },
     onSuccess: async (created) => {
       await queryClient.invalidateQueries({ queryKey: dayBriefKeys.all });
-      showToast.success('Added to story', 'Visible on Home for 24 hours.');
+      showToast.success('Added to story', 'Followers can see it for 24 hours.');
       if (created?.id) {
         setViewerStartId(created.id);
         setViewerOpen(true);
@@ -579,6 +593,7 @@ export function FeedScreen() {
   const openStoryChat = async (
     person: { peerUserId?: string; peerUsername?: string; name?: string },
     draftText: string,
+    briefId?: string,
   ) => {
     if (!accessToken) {
       return;
@@ -590,13 +605,21 @@ export function FeedScreen() {
         peerUserId: person.peerUserId,
         peerUsername: person.peerUsername,
       });
+      if (briefId) {
+        await chatApi.sendMessage({
+          conversationId: conversation.id,
+          body: draftText,
+          briefId,
+          token: accessToken,
+        });
+      }
       setShareBrief(null);
       setViewerOpen(false);
       goRoot('ChatThread', {
         conversationId: conversation.id,
         name: person.name || conversation.name,
         username: conversation.username || person.peerUsername,
-        initialDraft: draftText,
+        initialDraft: briefId ? undefined : draftText,
       });
     } catch (error) {
       showErrorToast(error, 'Could not open chat.', 'Story');
@@ -619,6 +642,7 @@ export function FeedScreen() {
           name: tray.name,
         },
         `Replied to your story${brief.caption ? `: ${brief.caption.slice(0, 80)}` : ''}`,
+        brief.id,
       );
     });
   };
@@ -693,7 +717,12 @@ export function FeedScreen() {
 
           <View style={styles.composerBlock}>
             <FeedComposerCard
-              displayName={user?.fullName}
+              displayName={workspaceIdentity?.name || user?.fullName}
+              footer={
+                showsStudentMySpace(user) ? (
+                  <FeedMySpaceStrip onOpen={() => goRoot('Workspace')} />
+                ) : null
+              }
               isAuthed={isAuthed}
               onAction={(kind) => {
                 if (kind === 'video') {
@@ -702,7 +731,14 @@ export function FeedScreen() {
                   });
                   return;
                 }
-                requireMember('compose', () => setComposeOpen(true));
+                requireMember('compose', () => {
+                  setComposeType(
+                    kind === 'poll' || kind === 'question' || kind === 'achievement'
+                      ? kind
+                      : 'text',
+                  );
+                  setComposeOpen(true);
+                });
               }}
             />
           </View>
@@ -817,22 +853,7 @@ export function FeedScreen() {
                     requireMember('save', () => saveMutation.mutate(entry.api.id))
                   }
                   onShare={() =>
-                    requireMember('share', () => {
-                      void (async () => {
-                        try {
-                          const payload = await feedApi.sharePost(
-                            entry.api.id,
-                            accessToken as string,
-                          );
-                          await Share.share({
-                            message: payload.targets.copy || payload.url,
-                            url: payload.url,
-                          });
-                        } catch (error) {
-                          showErrorToast(error, 'Could not share this post.', 'Feed');
-                        }
-                      })();
-                    })
+                    requireMember('share', () => openShare(entry.api.id))
                   }
                   post={entry.card}
                   saved={Boolean(entry.api.viewerState?.bookmarked)}
@@ -884,8 +905,16 @@ export function FeedScreen() {
       <FeedComposeSheet
         busy={composeMutation.isPending}
         enableDrafts
-        onClose={() => setComposeOpen(false)}
-        onSubmit={(input) => composeMutation.mutate(input)}
+        initialType={composeType}
+        onClose={() => {
+          setComposeOpen(false);
+          setComposeType('text');
+        }}
+        onSubmit={(input) => {
+          if (!composeMutation.isPending) {
+            composeMutation.mutate(input);
+          }
+        }}
         visible={composeOpen}
       />
 
@@ -895,7 +924,11 @@ export function FeedScreen() {
           setBriefComposeOpen(false);
           setBriefSeedCaption(undefined);
         }}
-        onSubmit={(input) => briefMutation.mutate(input)}
+        onSubmit={(input) => {
+          if (!briefMutation.isPending) {
+            briefMutation.mutate(input);
+          }
+        }}
         seedCaption={briefSeedCaption}
         visible={briefComposeOpen}
       />
@@ -1021,23 +1054,17 @@ export function FeedScreen() {
         }}
         onSaveHighlight={(brief) => {
           requireMember('story', () => {
-            if (!accessToken) {
+            if (!accessToken || !user?.id) {
               return;
             }
             void dayBriefApi
-              .createHighlight(accessToken, {
-                title: (brief.caption || 'Highlight').slice(0, 40),
-                briefId: brief.id,
-                coverUrl: brief.posterUrl || brief.mediaUrl,
-              })
-              .then(async () => {
-                await queryClient.invalidateQueries({
-                  queryKey: ['day-brief-highlights', user?.id],
-                });
-                showToast.success('Saved to Highlights', 'Find it on your profile.');
+              .listHighlights(user.id, accessToken)
+              .then((page) => {
+                setHighlightChoices(page.items || []);
+                setHighlightBrief(brief);
               })
               .catch((error) => {
-                showErrorToast(error, 'Could not save highlight.', 'Story');
+                showErrorToast(error, 'Could not load highlights.', 'Story');
               });
           });
         }}
@@ -1080,6 +1107,7 @@ export function FeedScreen() {
               name: person.name,
             },
             `Shared a story with you${shareBrief.caption ? `: ${shareBrief.caption.slice(0, 80)}` : ''}`,
+            shareBrief.id,
           );
         }}
         onPickUsername={(username) => {
@@ -1089,9 +1117,59 @@ export function FeedScreen() {
           void openStoryChat(
             { peerUsername: username },
             `Shared a story with you${shareBrief.caption ? `: ${shareBrief.caption.slice(0, 80)}` : ''}`,
+            shareBrief.id,
           );
         }}
         visible={Boolean(shareBrief)}
+      />
+
+      <HighlightSaveSheet
+        busy={highlightBusy}
+        highlights={highlightChoices}
+        onAdd={(highlightId) => {
+          if (!accessToken || !highlightBrief) {
+            return;
+          }
+          setHighlightBusy(true);
+          void dayBriefApi
+            .addHighlightItem(accessToken, highlightId, highlightBrief.id)
+            .then(async () => {
+              setHighlightBrief(null);
+              await queryClient.invalidateQueries({
+                queryKey: ['day-brief-highlights', user?.id],
+              });
+              showToast.success('Added to highlight', 'Open it from your profile.');
+            })
+            .catch((error) => {
+              showErrorToast(error, 'Could not add this story.', 'Highlight');
+            })
+            .finally(() => setHighlightBusy(false));
+        }}
+        onClose={() => setHighlightBrief(null)}
+        onCreate={(title) => {
+          if (!accessToken || !highlightBrief) {
+            return;
+          }
+          setHighlightBusy(true);
+          void dayBriefApi
+            .createHighlight(accessToken, {
+              title,
+              briefId: highlightBrief.id,
+              coverUrl: highlightBrief.posterUrl || highlightBrief.mediaUrl,
+            })
+            .then(async () => {
+              setHighlightBrief(null);
+              await queryClient.invalidateQueries({
+                queryKey: ['day-brief-highlights', user?.id],
+              });
+              showToast.success('Highlight created', 'Find it on your profile.');
+            })
+            .catch((error) => {
+              showErrorToast(error, 'Could not save highlight.', 'Story');
+            })
+            .finally(() => setHighlightBusy(false));
+        }}
+        visible={Boolean(highlightBrief)}
       />
     </>
   );

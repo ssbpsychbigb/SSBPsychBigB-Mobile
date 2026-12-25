@@ -8,7 +8,6 @@ import {
   KeyboardAvoidingView,
   Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -36,7 +35,7 @@ import type { RazorpayCheckoutPayload } from '@/features/learn/types/course.type
 import { useScreenBottomPadding, useScreenTopPadding } from '@/shared/lib/safe-area';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, Screen, Spinner } from '@/shared/ui';
+import { AppText, Button, KeyboardAwareScrollView, Screen, Spinner } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'AssessmentCheckout'>;
@@ -149,9 +148,8 @@ export function AssessmentCheckoutScreen({ navigation, route }: Props) {
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={styles.flex}>
-        <ScrollView
+        <KeyboardAwareScrollView
           contentContainerStyle={styles.body}
-          keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}>
           {!item ? (
             <AppText color="secondary" variant="body">
@@ -235,7 +233,7 @@ export function AssessmentCheckoutScreen({ navigation, route }: Props) {
               </AppText>
             </View>
           )}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
 
       {item && !unlocked && price > 0 ? (

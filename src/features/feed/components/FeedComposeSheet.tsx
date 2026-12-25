@@ -1,5 +1,5 @@
 /**
- * Text / photo composer sheet — creates a public feed post.
+ * Text / photo / poll / question / achievement composer sheet.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -15,14 +15,30 @@ import {
 import { Camera, ChevronLeft, FileText, Images, Trash2 } from 'lucide-react-native';
 
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { ComposeIdentity } from '@/features/feed/components/ComposeIdentity';
 import {
-  ComposeAuthor,
   ComposeHeader,
   ComposeTool,
   HideKeyboardButton,
   MediaStrip,
 } from '@/features/feed/components/ComposeParts';
+import {
+  AchievementComposerFields,
+  ComposeKindChips,
+  PollComposerFields,
+  QuestionComposerFields,
+  type ComposePostKind,
+} from '@/features/feed/components/FeedComposeExtras';
+import { FeedMediaViewer } from '@/features/feed/components/FeedMediaViewer';
 import { usePostDrafts } from '@/features/feed/hooks/usePostDrafts';
+import {
+  canChoosePostIdentity,
+  choiceByKey,
+  defaultPostAsKey,
+  mustPostAsInstitute,
+  postAsChoices,
+  postedAsPayload,
+} from '@/features/feed/lib/post-as-institute';
 import {
   captureFeedPhoto,
   MAX_POST_IMAGES,
@@ -30,8 +46,13 @@ import {
   pickFeedImages,
 } from '@/features/feed/lib/pick-feed-image';
 import { formatPostTime } from '@/features/feed/lib/to-feed-card-post';
+import { toIsoDate } from '@/shared/ui/AppDateField';
 import type { ComposeMediaItem } from '@/features/feed/lib/upload-post-image';
-import type { FeedPost } from '@/features/feed/types/feed.types';
+import type {
+  AchievementKind,
+  FeedPost,
+  PollDuration,
+} from '@/features/feed/types/feed.types';
 import { resolveFontFamily } from '@/shared/constants/fonts';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
@@ -54,6 +75,22 @@ export type FeedComposeInput = {
   media?: ComposeMediaItem[];
   /** Set when publishing a resumed draft so the caller can remove it. */
   draftId?: string;
+  type?: ComposePostKind;
+  poll?: {
+    options: string[];
+    duration: PollDuration;
+  };
+  question?: {
+    isAskMentor: boolean;
+  };
+  achievement?: {
+    kind: AchievementKind;
+    board: string;
+    date: string;
+    note?: string;
+  };
+  postedAsInstitute?: boolean;
+  postedAsInstituteId?: string;
 };
 
 export type FeedComposeSheetProps = {
@@ -65,16 +102,47 @@ export type FeedComposeSheetProps = {
   placeholder?: string;
   /** Adds "Save draft" on close and a Drafts list. */
   enableDrafts?: boolean;
+  /** Opens this saved draft in the composer. */
+  initialDraft?: FeedPost | null;
+  initialType?: ComposePostKind;
+  lockType?: boolean;
 };
 
-type Snapshot = { content: string; mediaKey: string };
+type Snapshot = { content: string; mediaKey: string; extraKey: string; identityKey: string };
 
 function mediaKeyOf(list: ComposeMediaItem[]): string {
   return list.map((item) => item.uri).join('|');
 }
 
+function extraKeyOf(parts: {
+  type: ComposePostKind;
+  pollOptions: string[];
+  pollDuration: PollDuration;
+  askMentor: boolean;
+  achievementKind: AchievementKind;
+  achievementBoard: string;
+  achievementDate: string;
+}): string {
+  return [
+    parts.type,
+    parts.pollOptions.join('|'),
+    parts.pollDuration,
+    parts.askMentor ? '1' : '0',
+    parts.achievementKind,
+    parts.achievementBoard,
+    parts.achievementDate,
+  ].join('::');
+}
+
+function kindFromPost(post: FeedPost): ComposePostKind {
+  if (post.type === 'poll' || post.type === 'question' || post.type === 'achievement') {
+    return post.type;
+  }
+  return 'text';
+}
+
 /**
- * Bottom sheet for a public text post, optionally with one photo.
+ * Bottom sheet for a public post, optionally with photos or a richer post type.
  */
 export function FeedComposeSheet({
   visible,
@@ -84,18 +152,41 @@ export function FeedComposeSheet({
   heading = 'Create post',
   placeholder = 'Write like an officer — clear, specific, useful.',
   enableDrafts = false,
+  initialDraft = null,
+  initialType = 'text',
+  lockType = false,
 }: FeedComposeSheetProps) {
   const theme = useTheme();
   const { height: windowHeight } = useWindowDimensions();
   const token = useAuthStore((state) => state.accessToken);
+  const user = useAuthStore((state) => state.user);
   const [content, setContent] = useState('');
+  const [identityKey, setIdentityKey] = useState(() => defaultPostAsKey(user));
   const [photos, setPhotos] = useState<ComposeMediaItem[]>([]);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [loaded, setLoaded] = useState<Snapshot | null>(null);
   const [view, setView] = useState<'write' | 'drafts'>('write');
+  const [postType, setPostType] = useState<ComposePostKind>(initialType);
+  const [pollOptions, setPollOptions] = useState(['', '']);
+  const [pollDuration, setPollDuration] = useState<PollDuration>('7d');
+  const [askMentor, setAskMentor] = useState(false);
+  const [achievementKind, setAchievementKind] = useState<AchievementKind>('recommended');
+  const [achievementBoard, setAchievementBoard] = useState('');
+  const [achievementDate, setAchievementDate] = useState(toIsoDate(new Date()));
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
 
   const drafts = usePostDrafts(token, visible && enableDrafts);
   const draftItems = drafts.draftsQuery.data?.items ?? [];
+
+  const extraKey = extraKeyOf({
+    type: postType,
+    pollOptions,
+    pollDuration,
+    askMentor,
+    achievementKind,
+    achievementBoard,
+    achievementDate,
+  });
 
   const reset = useCallback(() => {
     setContent('');
@@ -103,21 +194,58 @@ export function FeedComposeSheet({
     setDraftId(null);
     setLoaded(null);
     setView('write');
-  }, []);
+    setPostType(initialType);
+    setPollOptions(['', '']);
+    setPollDuration('7d');
+    setAskMentor(false);
+    setAchievementKind('recommended');
+    setAchievementBoard('');
+    setAchievementDate(toIsoDate(new Date()));
+    setIdentityKey(defaultPostAsKey(user));
+    setPreviewIndex(null);
+  }, [initialType, user]);
 
   useEffect(() => {
     if (!visible) {
       reset();
+      return;
     }
-  }, [reset, visible]);
+    if (initialDraft) {
+      openDraft(initialDraft);
+      return;
+    }
+    setPostType(initialType);
+    // openDraft reads the latest user and post fields when the sheet opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialDraft?.id, initialType, reset, visible]);
 
   const trimmed = content.trim();
-  const hasWork = trimmed.length > 0 || photos.length > 0;
+  const filledPoll = pollOptions.map((item) => item.trim()).filter(Boolean);
+  const hasWork =
+    trimmed.length > 0 ||
+    photos.length > 0 ||
+    filledPoll.length > 0 ||
+    achievementBoard.trim().length > 0 ||
+    postType !== initialType;
   const changedSinceLoad =
-    !loaded || loaded.content !== content || loaded.mediaKey !== mediaKeyOf(photos);
+    !loaded ||
+    loaded.content !== content ||
+    loaded.mediaKey !== mediaKeyOf(photos) ||
+    loaded.extraKey !== extraKey ||
+    loaded.identityKey !== identityKey;
   const dirty = hasWork && changedSinceLoad;
-  const canPost = hasWork && content.length <= MAX_LENGTH;
+  const canPost =
+    content.length <= MAX_LENGTH &&
+    (postType === 'poll'
+      ? filledPoll.length >= 2
+      : postType === 'question'
+        ? trimmed.length > 0
+        : postType === 'achievement'
+          ? achievementBoard.trim().length > 0 && trimmed.length > 0
+          : trimmed.length > 0 || photos.length > 0);
   const saving = drafts.saveDraft.isPending;
+  const extraOpen = postType !== 'text';
+  const showPostAs = mustPostAsInstitute(user) || canChoosePostIdentity(user);
 
   const close = useCallback(() => {
     if (!busy && !saving) {
@@ -172,20 +300,48 @@ export function FeedComposeSheet({
     setPhotos((current) => current.filter((item) => item.key !== key));
   };
 
+  const buildInput = (): FeedComposeInput => ({
+    content: trimmed,
+    media: photos,
+    draftId: draftId ?? undefined,
+    type: postType,
+    poll:
+      postType === 'poll'
+        ? { options: filledPoll, duration: pollDuration }
+        : undefined,
+    question: postType === 'question' ? { isAskMentor: askMentor } : undefined,
+    achievement:
+      postType === 'achievement'
+        ? {
+            kind: achievementKind,
+            board: achievementBoard.trim(),
+            date: achievementDate,
+          }
+        : undefined,
+    ...postedAsPayload(user, identityKey),
+  });
+
   const submit = () => {
-    onSubmit({
-      content: trimmed,
-      media: photos,
-      draftId: draftId ?? undefined,
-    });
+    if (busy) {
+      return;
+    }
+    if (postType === 'poll' && filledPoll.length < 2) {
+      showToast.info('Poll', 'Add at least two options.');
+      return;
+    }
+    if (postType === 'achievement' && !achievementBoard.trim()) {
+      showToast.info('Achievement', 'Add the board name.');
+      return;
+    }
+    onSubmit(buildInput());
   };
 
   const saveDraft = () => {
     drafts.saveDraft.mutate(
       {
-        content: trimmed,
+        ...buildInput(),
         media: photos,
-        draftId,
+        draftId: draftId ?? undefined,
       },
       {
         onSuccess: () => {
@@ -199,7 +355,7 @@ export function FeedComposeSheet({
   };
 
   const openDraft = (post: FeedPost) => {
-    const media: ComposeMediaItem[] = post.media
+    const media: ComposeMediaItem[] = (post.media || [])
       .filter((item) => item.mediaType === 'image')
       .map((item) => {
         const uri = resolveUploadUrl(item.thumbnail || item.url) || item.url;
@@ -209,10 +365,47 @@ export function FeedComposeSheet({
           remote: { url: item.url, thumbnail: item.thumbnail, mediaType: item.mediaType },
         };
       });
+    const nextType = kindFromPost(post);
+    const nextOptions = post.poll?.options.map((item) => item.text) ?? ['', ''];
+    const nextDuration = post.poll?.duration ?? '7d';
+    const nextAsk = Boolean(post.question?.isAskMentor);
+    const nextKind = post.achievement?.kind ?? 'recommended';
+    const nextBoard = post.achievement?.board ?? '';
+    const nextDate = post.achievement?.date
+      ? String(post.achievement.date).slice(0, 10)
+      : toIsoDate(new Date());
     setContent(post.content);
     setPhotos(media);
     setDraftId(post.id);
-    setLoaded({ content: post.content, mediaKey: mediaKeyOf(media) });
+    setPostType(nextType);
+    setPollOptions(nextOptions.length >= 2 ? nextOptions : ['', '']);
+    setPollDuration(nextDuration);
+    setAskMentor(nextAsk);
+    setAchievementKind(nextKind);
+    setAchievementBoard(nextBoard);
+    setAchievementDate(nextDate);
+    const nextIdentity =
+      post.author?.role === 'institute' && post.author.id
+        ? `institute:${post.author.id}`
+        : defaultPostAsKey(user);
+    const allowedIdentity = postAsChoices(user).some((choice) => choice.key === nextIdentity)
+      ? nextIdentity
+      : defaultPostAsKey(user);
+    setIdentityKey(allowedIdentity);
+    setLoaded({
+      content: post.content,
+      mediaKey: mediaKeyOf(media),
+      extraKey: extraKeyOf({
+        type: nextType,
+        pollOptions: nextOptions.length >= 2 ? nextOptions : ['', ''],
+        pollDuration: nextDuration,
+        askMentor: nextAsk,
+        achievementKind: nextKind,
+        achievementBoard: nextBoard,
+        achievementDate: nextDate,
+      }),
+      identityKey: allowedIdentity,
+    });
     setView('write');
   };
 
@@ -244,9 +437,21 @@ export function FeedComposeSheet({
     </Pressable>
   ) : null;
 
+  const typePlaceholder =
+    postType === 'poll'
+      ? 'Ask a clear question the community can vote on.'
+      : postType === 'question'
+        ? 'Ask one specific question. Mentors and members can answer.'
+        : postType === 'achievement'
+          ? 'Share a short story about this result.'
+          : placeholder;
+
   return (
     <>
-      <KeyboardSheet onRequestClose={view === 'drafts' ? () => setView('write') : guard.requestClose} visible={visible}>
+      <KeyboardSheet
+        height={extraOpen ? 0.92 : 'auto'}
+        onRequestClose={view === 'drafts' ? () => setView('write') : guard.requestClose}
+        visible={visible}>
         {view === 'drafts' ? (
           <>
             <ComposeHeader
@@ -297,7 +502,7 @@ export function FeedComposeSheet({
             )}
           </>
         ) : (
-          <>
+          <View style={extraOpen ? styles.writeFill : undefined}>
             <ComposeHeader
               actionDisabled={!canPost || saving}
               actionLabel="Post"
@@ -306,37 +511,110 @@ export function FeedComposeSheet({
               onClose={guard.requestClose}
               title={draftId ? 'Finish draft' : heading}
             />
-            <ComposeAuthor
-              caption={draftId ? 'Editing a saved draft' : 'Posting to the BIGB community'}
-              trailing={draftsPill}
-            />
-            <TextInput
-              autoFocus
-              editable={!busy}
-              maxLength={MAX_LENGTH + 200}
-              multiline
-              onChangeText={setContent}
-              placeholder={placeholder}
-              placeholderTextColor={theme.colors.textMuted}
-              scrollEnabled
-              style={[
-                styles.input,
-                {
-                  color: theme.colors.text,
-                  fontFamily: resolveFontFamily('regular'),
-                  maxHeight: windowHeight * (photos.length ? 0.22 : 0.34),
-                },
-              ]}
-              value={content}
-            />
-            {photos.length ? (
-              <MediaStrip
-                items={photos.map((item) => ({ key: item.key, uri: item.uri }))}
-                onAdd={roomLeft > 0 && !busy ? () => void pickPhotos() : undefined}
-                onRemove={busy ? undefined : removePhoto}
-                singleHeight={vs(170)}
+            {extraOpen ? null : (
+              <ComposeIdentity
+                key={identityKey}
+                caption={draftId ? 'Editing a saved draft' : 'Sharing with the community'}
+                choice={choiceByKey(user, identityKey)}
+                choices={postAsChoices(user)}
+                locked={mustPostAsInstitute(user)}
+                onChange={setIdentityKey}
+                trailing={draftsPill}
               />
-            ) : null}
+            )}
+            {extraOpen ? null : (
+              <ComposeKindChips locked={lockType} onChange={setPostType} value={postType} />
+            )}
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              nestedScrollEnabled
+              contentContainerStyle={extraOpen ? styles.writeScrollContent : undefined}
+              style={extraOpen ? styles.writeScroll : { maxHeight: windowHeight * 0.5 }}>
+              {extraOpen ? (
+                <>
+                  {showPostAs ? (
+                    <ComposeIdentity
+                      key={identityKey}
+                      caption="Sharing with the community"
+                      choice={choiceByKey(user, identityKey)}
+                      choices={postAsChoices(user)}
+                      locked={mustPostAsInstitute(user)}
+                      onChange={setIdentityKey}
+                    />
+                  ) : null}
+                  <ComposeKindChips locked={lockType} onChange={setPostType} value={postType} />
+                </>
+              ) : null}
+              <TextInput
+                autoFocus={!extraOpen}
+                editable={!busy}
+                maxLength={MAX_LENGTH + 200}
+                multiline
+                onChangeText={setContent}
+                placeholder={typePlaceholder}
+                placeholderTextColor={theme.colors.textMuted}
+                scrollEnabled
+                style={[
+                  styles.input,
+                  {
+                    color: theme.colors.text,
+                    fontFamily: resolveFontFamily('regular'),
+                    maxHeight: windowHeight * (photos.length ? 0.22 : extraOpen ? 0.14 : 0.34),
+                    minHeight: extraOpen ? vs(72) : vs(110),
+                  },
+                ]}
+                value={content}
+              />
+              {postType === 'poll' ? (
+                <PollComposerFields
+                  disabled={busy}
+                  duration={pollDuration}
+                  onAdd={() => setPollOptions((current) => [...current, ''].slice(0, 6))}
+                  onChangeOption={(index, value) =>
+                    setPollOptions((current) =>
+                      current.map((item, itemIndex) => (itemIndex === index ? value : item)),
+                    )
+                  }
+                  onDuration={setPollDuration}
+                  onRemove={(index) =>
+                    setPollOptions((current) => current.filter((_, itemIndex) => itemIndex !== index))
+                  }
+                  options={pollOptions}
+                />
+              ) : null}
+              {postType === 'question' ? (
+                <QuestionComposerFields
+                  askMentor={askMentor}
+                  disabled={busy}
+                  onToggle={() => setAskMentor((value) => !value)}
+                />
+              ) : null}
+              {postType === 'achievement' ? (
+                <AchievementComposerFields
+                  board={achievementBoard}
+                  date={achievementDate}
+                  disabled={busy}
+                  kind={achievementKind}
+                  onBoard={setAchievementBoard}
+                  onDate={setAchievementDate}
+                  onKind={setAchievementKind}
+                />
+              ) : null}
+              {photos.length ? (
+                <MediaStrip
+                  items={photos.map((item) => ({ key: item.key, uri: item.uri }))}
+                  onAdd={roomLeft > 0 && !busy ? () => void pickPhotos() : undefined}
+                  onPressItem={(index) => setPreviewIndex(index)}
+                  onRemove={busy ? undefined : removePhoto}
+                  singleHeight={vs(170)}
+                />
+              ) : null}
+              {photos.length ? (
+                <AppText color="muted" variant="caption">
+                  Tap a photo to inspect it full size before posting.
+                </AppText>
+              ) : null}
+            </ScrollView>
             <View style={[styles.toolbar, { borderTopColor: theme.colors.border }]}>
               <View style={styles.tools}>
                 <ComposeTool
@@ -363,9 +641,18 @@ export function FeedComposeSheet({
                 </AppText>
               ) : null}
             </View>
-          </>
+          </View>
         )}
       </KeyboardSheet>
+
+      {previewIndex !== null && photos[previewIndex] ? (
+        <FeedMediaViewer
+          initialIndex={previewIndex}
+          onClose={() => setPreviewIndex(null)}
+          uris={photos.map((item) => item.uri)}
+          visible
+        />
+      ) : null}
 
       <ConfirmModal
         Icon={FileText}
@@ -400,6 +687,14 @@ function DraftRow({ post, active, onOpen, onDelete }: DraftRowProps) {
   const theme = useTheme();
   const image = post.media.find((item) => item.mediaType === 'image');
   const thumb = resolveUploadUrl(image?.thumbnail || image?.url);
+  const kind =
+    post.type === 'poll'
+      ? 'Poll'
+      : post.type === 'question'
+        ? 'Question'
+        : post.type === 'achievement'
+          ? 'Achievement'
+          : null;
 
   return (
     <Pressable
@@ -415,10 +710,10 @@ function DraftRow({ post, active, onOpen, onDelete }: DraftRowProps) {
       {thumb ? <Image source={{ uri: thumb }} style={styles.draftThumb} /> : null}
       <View style={styles.draftBody}>
         <AppText numberOfLines={2} variant="body">
-          {post.content || 'Photo draft'}
+          {post.content || kind || 'Photo draft'}
         </AppText>
         <AppText color="muted" variant="caption">
-          Saved {formatPostTime(post.createdAt)}
+          {kind ? `${kind} · ` : ''}Saved {formatPostTime(post.createdAt)}
         </AppText>
       </View>
       <Pressable
@@ -434,6 +729,17 @@ function DraftRow({ post, active, onOpen, onDelete }: DraftRowProps) {
 }
 
 const styles = StyleSheet.create({
+  writeFill: {
+    flex: 1,
+    minHeight: 0,
+  },
+  writeScroll: {
+    flex: 1,
+    minHeight: 0,
+  },
+  writeScrollContent: {
+    paddingBottom: vs(16),
+  },
   input: {
     minHeight: vs(110),
     marginTop: vs(12),

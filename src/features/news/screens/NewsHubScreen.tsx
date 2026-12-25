@@ -16,7 +16,9 @@ import {
   useNewsBookmarkMutation,
   useNewsBreakingQuery,
   useNewsHubQuery,
+  useNewsTagCatalogQuery,
   useNewsTopStoriesQuery,
+  useNewsTrendingQuery,
 } from '@/features/news/hooks/useNewsQueries';
 import {
   NEWS_CATEGORIES,
@@ -39,8 +41,17 @@ type Props = NativeStackScreenProps<RootStackParamList, 'News'>;
 const TABS: Array<{ id: NewsTab; label: string }> = [
   { id: 'latest', label: 'Latest' },
   { id: 'for-you', label: 'For You' },
+  { id: 'following', label: 'Following' },
   { id: 'explore', label: 'Explore' },
 ];
+
+function articleHasTag(article: NewsArticle, tag: string): boolean {
+  const needle = tag.trim().toLowerCase();
+  if (!needle) {
+    return false;
+  }
+  return (article.tags || []).some((item) => item.toLowerCase() === needle);
+}
 
 function todayLabel(): string {
   return new Date().toLocaleDateString('en-IN', {
@@ -58,29 +69,68 @@ export function NewsHubScreen({ navigation }: Props) {
   const token = useAuthStore((state) => state.accessToken);
   const [tab, setTab] = useState<NewsTab>('latest');
   const [category, setCategory] = useState('');
+  const [tag, setTag] = useState('');
   const [gateOpen, setGateOpen] = useState(false);
+  const [gateCopy, setGateCopy] = useState({
+    title: 'Join to save news',
+    message: 'Sign in to save defence and current-affairs stories.',
+  });
 
   const hub = useNewsHubQuery(tab, category);
   const breaking = useNewsBreakingQuery();
   const top = useNewsTopStoriesQuery();
+  const trending = useNewsTrendingQuery();
+  const tagCatalog = useNewsTagCatalogQuery(Boolean(tag));
   const bookmark = useNewsBookmarkMutation();
 
   const items = useMemo(
     () => hub.data?.pages.flatMap((page) => page.items) ?? [],
     [hub.data],
   );
-  const featured =
-    hub.data?.pages[0]?.featured ||
-    top.data?.items?.[0] ||
-    items[0] ||
-    null;
+  const emptyReason = hub.data?.pages[0]?.emptyReason;
+  const followingQuiet = tab === 'following' && Boolean(emptyReason);
+  const taggedCatalog = useMemo(() => {
+    const seen = new Set<string>();
+    const rows: NewsArticle[] = [];
+    for (const article of [
+      ...(top.data?.items ?? []),
+      ...(hub.data?.pages[0]?.featured ? [hub.data.pages[0].featured] : []),
+      ...(tagCatalog.data?.items ?? []),
+      ...items,
+    ]) {
+      if (!article || seen.has(article.id)) {
+        continue;
+      }
+      seen.add(article.id);
+      rows.push(article);
+    }
+    return rows;
+  }, [hub.data, items, tagCatalog.data, top.data]);
+  const taggedItems = tag
+    ? taggedCatalog.filter((article) => articleHasTag(article, tag))
+    : [];
+  const featured = followingQuiet
+    ? null
+    : tag
+      ? taggedItems[0] || null
+      : hub.data?.pages[0]?.featured ||
+        (tab === 'following' ? null : top.data?.items?.[0]) ||
+        items[0] ||
+        null;
   const breakingItems = breaking.data?.items ?? [];
+  const sourceItems = tag ? taggedItems : items;
   const listItems = featured
-    ? items.filter((row) => row.id !== featured.id)
-    : items;
+    ? sourceItems.filter((row) => row.id !== featured.id)
+    : sourceItems;
+  const trendingTags = trending.data?.tags ?? [];
 
   const refreshControl = usePullToRefresh(() =>
-    Promise.all([hub.refetch(), breaking.refetch(), top.refetch()]),
+    Promise.all([
+      hub.refetch(),
+      breaking.refetch(),
+      top.refetch(),
+      trending.refetch(),
+    ]),
   );
 
   const openArticle = (article: NewsArticle) => {
@@ -89,6 +139,10 @@ export function NewsHubScreen({ navigation }: Props) {
 
   const onBookmark = (article: NewsArticle) => {
     if (!token) {
+      setGateCopy({
+        title: 'Join to save news',
+        message: 'Sign in to save defence and current-affairs stories.',
+      });
       setGateOpen(true);
       return;
     }
@@ -139,13 +193,20 @@ export function NewsHubScreen({ navigation }: Props) {
           </Animated.View>
         ) : null}
 
-        <View style={[styles.tabs, { borderBottomColor: theme.colors.border }]}>
+        <ScrollView
+          contentContainerStyle={styles.tabs}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={[styles.tabsRail, { borderBottomColor: theme.colors.border }]}>
           {TABS.map((item) => {
             const active = tab === item.id;
             return (
               <Pressable
                 key={item.id}
-                onPress={() => setTab(item.id)}
+                onPress={() => {
+                  setTab(item.id);
+                  setTag('');
+                }}
                 style={styles.tab}>
                 <AppText
                   color={active ? 'primary' : 'muted'}
@@ -166,7 +227,7 @@ export function NewsHubScreen({ navigation }: Props) {
               </Pressable>
             );
           })}
-        </View>
+        </ScrollView>
 
         <ScrollView
           contentContainerStyle={styles.topics}
@@ -182,13 +243,115 @@ export function NewsHubScreen({ navigation }: Props) {
               key={value}
               active={category === value}
               label={NEWS_CATEGORY_LABELS[value]}
-              onPress={() => setCategory(value)}
+              onPress={() => {
+                setCategory(value);
+                setTag('');
+              }}
             />
           ))}
         </ScrollView>
 
+        {trendingTags.length ? (
+          <View style={styles.trendBlock}>
+            <AppText color="muted" style={styles.trendKicker} weight="semibold">
+              Trending
+            </AppText>
+            <ScrollView
+              contentContainerStyle={styles.trendRow}
+              horizontal
+              showsHorizontalScrollIndicator={false}>
+              {trendingTags.map((row) => {
+                const active = tag.toLowerCase() === row.tag.toLowerCase();
+                return (
+                  <Pressable
+                    key={row.tag}
+                    onPress={() =>
+                      setTag((current) =>
+                        current.toLowerCase() === row.tag.toLowerCase()
+                          ? ''
+                          : row.tag,
+                      )
+                    }
+                    style={[
+                      styles.trendChip,
+                      {
+                        backgroundColor: active
+                          ? theme.colors.primary
+                          : theme.colors.surface,
+                        borderColor: active
+                          ? theme.colors.primary
+                          : theme.colors.border,
+                      },
+                    ]}>
+                    <AppText
+                      color={active ? 'inverse' : 'secondary'}
+                      variant="caption"
+                      weight="semibold">
+                      #{row.tag}
+                    </AppText>
+                  </Pressable>
+                );
+              })}
+            </ScrollView>
+          </View>
+        ) : null}
+
         {hub.isLoading && !hub.data ? (
           <Spinner label="Loading news" />
+        ) : followingQuiet ? (
+          <View style={styles.empty}>
+            <View
+              style={[
+                styles.emptyIcon,
+                { backgroundColor: theme.colors.primaryMuted },
+              ]}>
+              <Newspaper color={theme.colors.primary} size={ms(28)} />
+            </View>
+            <AppText style={styles.emptyTitle} weight="bold">
+              {emptyReason === 'login'
+                ? 'Sign in to follow desks'
+                : 'Bookmark a story to follow'}
+            </AppText>
+            <AppText
+              color="secondary"
+              style={styles.emptyCopy}
+              variant="caption">
+              {emptyReason === 'login'
+                ? 'Following shows desks from stories you save. Sign in, then bookmark a story.'
+                : 'Bookmark articles to follow this desk. Saved stories collect here.'}
+            </AppText>
+            {emptyReason === 'login' ? (
+              <Pressable
+                onPress={() => {
+                  setGateCopy({
+                    title: 'Join to follow news',
+                    message:
+                      'Sign in, then bookmark a story to follow that desk.',
+                  });
+                  setGateOpen(true);
+                }}
+                style={[
+                  styles.emptyCta,
+                  { backgroundColor: theme.colors.primary },
+                ]}>
+                <AppText color="inverse" variant="caption" weight="semibold">
+                  Sign in
+                </AppText>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : tag && !taggedItems.length ? (
+          <View style={styles.empty}>
+            <AppText style={styles.emptyTitle} weight="bold">
+              No stories for #{tag}
+            </AppText>
+            <AppText
+              color="secondary"
+              style={styles.emptyCopy}
+              variant="caption">
+              Try another trending tag, or clear this one to see the full desk.
+            </AppText>
+          </View>
         ) : !featured && !listItems.length ? (
           <View style={styles.empty}>
             <View
@@ -221,11 +384,15 @@ export function NewsHubScreen({ navigation }: Props) {
 
             {listItems.length ? (
               <AppText style={styles.section} weight="bold">
-                {tab === 'for-you'
-                  ? 'For you'
-                  : tab === 'explore'
-                    ? 'Explore'
-                    : 'Top stories'}
+                {tag
+                  ? `Stories tagged #${tag}`
+                  : tab === 'for-you'
+                    ? 'For you'
+                    : tab === 'following'
+                      ? 'Following'
+                      : tab === 'explore'
+                        ? 'Explore'
+                        : 'Top stories'}
               </AppText>
             ) : null}
 
@@ -249,9 +416,9 @@ export function NewsHubScreen({ navigation }: Props) {
       </SocialStackChrome>
 
       <JoinToContinueSheet
-        message="Sign in to save defence and current-affairs stories."
+        message={gateCopy.message}
         onClose={() => setGateOpen(false)}
-        title="Join to save news"
+        title={gateCopy.title}
         visible={gateOpen}
       />
     </>
@@ -313,12 +480,15 @@ const styles = StyleSheet.create({
   tickerTitle: {
     flex: 1,
   },
-  tabs: {
-    flexDirection: 'row',
-    gap: s(22),
+  tabsRail: {
     marginTop: vs(4),
     marginBottom: vs(10),
     borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  tabs: {
+    flexDirection: 'row',
+    gap: s(18),
+    paddingRight: s(28),
   },
   tab: {
     paddingBottom: vs(10),
@@ -338,7 +508,7 @@ const styles = StyleSheet.create({
   topics: {
     gap: s(18),
     paddingBottom: vs(14),
-    paddingRight: s(8),
+    paddingRight: s(20),
   },
   topicHit: {
     alignItems: 'center',
@@ -388,5 +558,34 @@ const styles = StyleSheet.create({
   more: {
     textAlign: 'center',
     paddingVertical: vs(16),
+  },
+  trendBlock: {
+    marginBottom: vs(12),
+    gap: vs(8),
+  },
+  trendKicker: {
+    fontSize: fontSize(11),
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
+  trendRow: {
+    gap: s(8),
+    paddingRight: s(20),
+  },
+  trendChip: {
+    minHeight: ms(34),
+    paddingHorizontal: s(12),
+    paddingVertical: vs(7),
+    borderRadius: ms(999),
+    borderWidth: StyleSheet.hairlineWidth,
+    justifyContent: 'center',
+  },
+  emptyCta: {
+    marginTop: vs(8),
+    minHeight: ms(40),
+    paddingHorizontal: s(18),
+    borderRadius: ms(999),
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });

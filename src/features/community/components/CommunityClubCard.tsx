@@ -8,7 +8,7 @@ import { Lock, Users } from 'lucide-react-native';
 import type { CommunityCardModel } from '@/features/community/lib/to-community-card';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarFace } from '@/shared/ui';
 
 export type CommunityClubCardProps = {
   club: CommunityCardModel;
@@ -45,13 +45,7 @@ export function CommunityClubCard({ club, onPress }: CommunityClubCardProps) {
               borderColor: theme.colors.background,
             },
           ]}>
-          {club.avatarUri ? (
-            <Image source={{ uri: club.avatarUri }} style={styles.markImage} />
-          ) : (
-            <AppText color="inverse" variant="caption" weight="bold">
-              {club.initials}
-            </AppText>
-          )}
+          <AvatarFace label={club.initials} size={ms(44)} uri={club.avatarUri} />
         </View>
       </View>
 

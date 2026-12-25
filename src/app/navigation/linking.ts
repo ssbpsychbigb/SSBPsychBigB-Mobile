@@ -24,6 +24,9 @@ export const rootLinking: LinkingOptions<RootStackParamList> = {
         routes: [{ name: 'Learn', params: { hub: 'tests' } }],
       };
     }
+    if (clean === 'workspace' || clean === 'my-space') {
+      return { routes: [{ name: 'Workspace' }] };
+    }
     return defaultGetStateFromPath(path, options);
   },
   config: {
@@ -42,6 +45,8 @@ export const rootLinking: LinkingOptions<RootStackParamList> = {
       LessonPlayer: 'learn/courses/:slug/lessons/:lessonId',
       CourseCheckout: 'learn/checkout/:slug',
       CourseWishlist: 'learn/wishlist',
+      Bookmarks: 'saved',
+      Search: 'search',
       LearningPathDetail: 'learn/paths/:pathSlug',
       MyCertificates: 'learn/certificates',
       CertificateVerify: 'certificates/verify/:code',
@@ -53,9 +58,17 @@ export const rootLinking: LinkingOptions<RootStackParamList> = {
       PostDetail: 'posts/:postId',
       HashtagFeed: 'hashtags/:tag',
       Trash: 'trash',
+      Drafts: 'drafts',
+      Workspace: 'my-space',
       MemberProfile: 'u/:username',
       ClubHome: 'c/:slug',
+      VoiceRoom: 'communities/live/:roomId',
+      StudioCourses: 'educator/courses',
+      StudioCourseEdit: 'educator/courses/:courseId',
+      EducatorCollaborations: 'educator/collaborations',
+      InstituteCourses: 'institute/courses',
       Notifications: 'notifications',
+      YourProfiles: 'user/profiles',
     },
   },
 };

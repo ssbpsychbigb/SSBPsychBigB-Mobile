@@ -3,7 +3,7 @@
  */
 
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Award, MessageCircle, Share2 } from 'lucide-react-native';
@@ -13,6 +13,7 @@ import { JoinToContinueSheet } from '@/features/auth/components/JoinToContinueSh
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import { feedApi } from '@/features/feed/api/feed.api';
 import { DayBriefHighlightsStrip } from '@/features/feed/components/DayBriefHighlightsStrip';
+import { FeedMediaViewer } from '@/features/feed/components/FeedMediaViewer';
 import { chatApi } from '@/features/message/api/chat.api';
 import { getUserInitials } from '@/features/home/lib/user-initials';
 import { followCtaLabel, roleHeadline } from '@/features/network/lib/network-display';
@@ -22,10 +23,11 @@ import {
   shareMemberProfile,
 } from '@/features/profile/components/MemberProfileTabs';
 import { profileApi } from '@/features/profile/api/profile.api';
-import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
+import { isInstituteProfile } from '@/features/profile/lib/profile-role';
+import { ms, s, vs } from '@/shared/lib/responsive';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { useTheme } from '@/shared/theme';
-import { AppText, Screen, ScreenHeader, Spinner } from '@/shared/ui';
+import { AppText, AvatarFace, Screen, ScreenHeader, Spinner } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'MemberProfile'>;
@@ -39,8 +41,11 @@ export function MemberProfileScreen({ navigation, route }: Props) {
   const token = useAuthStore((state) => state.accessToken);
   const selfId = useAuthStore((state) => state.user?.id);
   const { username, name } = route.params;
+  const { width } = useWindowDimensions();
+  const coverHeight = Math.round(width / 3);
   const [joinOpen, setJoinOpen] = useState(false);
   const [joinKind, setJoinKind] = useState<'follow' | 'message'>('follow');
+  const [viewerUri, setViewerUri] = useState<string | null>(null);
 
   const profileQuery = useQuery({
     queryKey: ['member-profile', username],
@@ -141,16 +146,28 @@ export function MemberProfileScreen({ navigation, route }: Props) {
         </View>
       ) : (
         <View style={styles.body}>
-          <View
+          <Pressable
+            accessibilityLabel={cover ? 'View cover photo' : undefined}
+            accessibilityRole={cover ? 'imagebutton' : undefined}
+            disabled={!cover}
+            onPress={() => setViewerUri(cover)}
             style={[
               styles.cover,
-              { backgroundColor: theme.colors.primary },
+              { backgroundColor: theme.colors.primary, height: coverHeight },
             ]}>
             {cover ? (
-              <Image source={{ uri: cover }} style={styles.coverImage} />
+              <Image
+                resizeMode="cover"
+                source={{ uri: cover }}
+                style={styles.coverImage}
+              />
             ) : null}
-          </View>
-          <View
+          </Pressable>
+          <Pressable
+            accessibilityLabel={photo ? 'View profile photo' : undefined}
+            accessibilityRole={photo ? 'imagebutton' : undefined}
+            disabled={!photo}
+            onPress={() => setViewerUri(photo)}
             style={[
               styles.avatar,
               {
@@ -158,21 +175,17 @@ export function MemberProfileScreen({ navigation, route }: Props) {
                 borderColor: theme.colors.background,
               },
             ]}>
-            {photo ? (
-              <Image source={{ uri: photo }} style={styles.avatarImage} />
-            ) : (
-              <AppText color="inverse" style={styles.initials} weight="bold">
-                {getUserInitials(displayName)}
-              </AppText>
-            )}
-          </View>
+            <AvatarFace label={getUserInitials(displayName)} size={ms(96)} uri={photo} />
+          </Pressable>
           <AppText style={styles.name} variant="title" weight="bold">
             {displayName}
           </AppText>
           <AppText color="muted" style={styles.headline}>
             @{profile.username}
             {profile.city ? ` · ${profile.city}` : ''}
-            {profile.education ? ` · ${profile.education}` : ''}
+            {!isInstituteProfile(profile.role) && profile.education
+              ? ` · ${profile.education}`
+              : ''}
           </AppText>
           {badges.length > 0 ? (
             <View style={styles.badges}>
@@ -306,6 +319,9 @@ export function MemberProfileScreen({ navigation, route }: Props) {
 
           {profile.id ? (
             <DayBriefHighlightsStrip
+              authorName={displayName}
+              authorUsername={profile.username || username}
+              avatarUrl={photo}
               isSelf={Boolean(selfId && selfId === profile.id)}
               token={token}
               userId={profile.id}
@@ -317,6 +333,13 @@ export function MemberProfileScreen({ navigation, route }: Props) {
               setJoinKind('follow');
               setJoinOpen(true);
             }}
+            onOpenCourse={(slug) => navigation.navigate('CourseDetail', { slug })}
+            onOpenProfile={(nextUsername, nextName) =>
+              navigation.push('MemberProfile', {
+                username: nextUsername,
+                name: nextName,
+              })
+            }
             profile={profile}
             token={token}
             username={profile.username}
@@ -332,6 +355,11 @@ export function MemberProfileScreen({ navigation, route }: Props) {
         onClose={() => setJoinOpen(false)}
         title={joinKind === 'message' ? 'Join to message' : 'Build your prep circle'}
         visible={joinOpen}
+      />
+      <FeedMediaViewer
+        onClose={() => setViewerUri(null)}
+        uris={viewerUri ? [viewerUri] : []}
+        visible={Boolean(viewerUri)}
       />
     </Screen>
   );
@@ -389,7 +417,7 @@ const styles = StyleSheet.create({
   },
   cover: {
     alignSelf: 'stretch',
-    height: vs(140),
+    overflow: 'hidden',
     marginBottom: vs(-48),
   },
   coverImage: {
@@ -424,10 +452,6 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: '100%',
     height: '100%',
-  },
-  initials: {
-    fontSize: fontSize(28),
-    lineHeight: lineHeight(28, 1.1),
   },
   name: {
     textAlign: 'center',

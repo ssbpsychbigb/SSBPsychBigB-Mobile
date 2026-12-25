@@ -16,6 +16,7 @@ export type CourseStatus =
   | 'draft'
   | 'pending_review'
   | 'published'
+  | 'unpublished'
   | 'archived';
 
 export type CourseDifficulty = 'beginner' | 'intermediate' | 'advanced';
@@ -193,6 +194,11 @@ export type CourseListFilters = {
   price?: 'all' | 'free' | 'paid';
   difficulty?: 'all' | CourseDifficulty;
   sort?: 'latest' | 'popular' | 'rated' | 'price_asc' | 'price_desc';
+  entryLevel?: string;
+  service?: string;
+  subject?: string;
+  instituteId?: string;
+  instructorId?: string;
 };
 
 export type RazorpayCheckoutPayload = {
@@ -310,6 +316,17 @@ export type LessonNoteItem = {
   createdAt: string | null;
   lessonId?: string;
   lessonTitle?: string;
+};
+
+export type CourseAnnouncementItem = {
+  id: string;
+  title: string;
+  body: string;
+  createdAt: string | null;
+  scheduledAt?: string | null;
+  publishedAt?: string | null;
+  status?: 'published' | 'scheduled';
+  author: { id: string; name: string; username: string } | null;
 };
 
 export type WishlistPage = {

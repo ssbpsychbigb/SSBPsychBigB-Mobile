@@ -35,6 +35,8 @@ import {
 import type { PickedAsset } from '@/features/auth/types/register-form';
 import { ComposeHeader } from '@/features/feed/components/ComposeParts';
 import { StoryDrawCanvas } from '@/features/feed/components/StoryDrawCanvas';
+import { StoryOverlayLayer } from '@/features/feed/components/StoryOverlayLayer';
+import { StoryStickerLayer } from '@/features/feed/components/StoryStickerLayer';
 import {
   STORY_BG_COLORS,
   STORY_CAPTION_MAX,
@@ -46,6 +48,14 @@ import {
   type StoryStickerDraft,
   type StoryVisibility,
 } from '@/features/feed/lib/day-brief-constants';
+import {
+  DEFAULT_STORY_OVERLAY_STYLE,
+  STORY_OVERLAY_COLORS,
+  STORY_OVERLAY_FONTS,
+  STORY_OVERLAY_SIZES,
+  normalizeStoryOverlayStyle,
+  type StoryOverlayStyle,
+} from '@/features/feed/lib/story-overlay';
 import { captureFeedPhoto, MediaPickError } from '@/features/feed/lib/pick-feed-image';
 import {
   MAX_STORY_ITEMS,
@@ -69,6 +79,7 @@ export type DayBriefComposeInput = {
   excludeUserIds: string[];
   backgroundColor: string;
   overlayText: string;
+  overlayStyle: StoryOverlayStyle;
   musicId: string;
   musicLabel: string;
   stickers: StoryStickerDraft[];
@@ -125,8 +136,11 @@ export function DayBriefComposeSheet({
   const [mode, setMode] = useState<'media' | 'text'>('media');
   const [caption, setCaption] = useState('');
   const [overlayText, setOverlayText] = useState('');
+  const [overlayStyle, setOverlayStyle] = useState<StoryOverlayStyle>(
+    DEFAULT_STORY_OVERLAY_STYLE,
+  );
   const [images, setImages] = useState<PickedStoryAsset[]>([]);
-  const [visibility, setVisibility] = useState<StoryVisibility>('public');
+  const [visibility, setVisibility] = useState<StoryVisibility>('followers');
   const [audience, setAudience] = useState<ChatPerson[]>([]);
   const [hidden, setHidden] = useState<ChatPerson[]>([]);
   const [pickerMode, setPickerMode] = useState<PickerMode>(null);
@@ -145,8 +159,9 @@ export function DayBriefComposeSheet({
       setMode('media');
       setCaption('');
       setOverlayText('');
+      setOverlayStyle(DEFAULT_STORY_OVERLAY_STYLE);
       setImages([]);
-      setVisibility('public');
+      setVisibility('followers');
       setAudience([]);
       setHidden([]);
       setPickerMode(null);
@@ -209,7 +224,7 @@ export function DayBriefComposeSheet({
       : images.length > 0;
 
   const canvasWidth = Math.min(windowWidth - s(40), s(320));
-  const canvasHeight = Math.min(canvasWidth * (16 / 9), windowHeight * 0.38);
+  const canvasHeight = Math.min(canvasWidth * (16 / 9), windowHeight * 0.22);
 
   const fieldStyle = {
     color: theme.colors.text,
@@ -374,6 +389,7 @@ export function DayBriefComposeSheet({
       excludeUserIds: hidden.map((person) => person.id),
       backgroundColor: bgColor,
       overlayText: overlayText.trim().slice(0, STORY_OVERLAY_MAX),
+      overlayStyle: normalizeStoryOverlayStyle(overlayStyle),
       musicId: musicMeta.id,
       musicLabel: musicMeta.label,
       stickers: [...stickers.filter((row) => row.type !== 'drawing'), ...drawingStickers],
@@ -435,24 +451,48 @@ export function DayBriefComposeSheet({
         <View pointerEvents="none" style={styles.canvasScrim} />
 
         {showOverlay ? (
-          <AppText color="inverse" style={styles.canvasOverlay} weight="bold">
-            {overlayText.trim() || caption.trim()}
-          </AppText>
+          <StoryOverlayLayer
+            canvasHeight={height}
+            canvasWidth={canvasWidth}
+            editable={step === 'edit' && panel === 'text'}
+            onMove={
+              step === 'edit' && panel === 'text'
+                ? (next) =>
+                    setOverlayStyle((current) =>
+                      normalizeStoryOverlayStyle({ ...current, ...next }),
+                    )
+                : undefined
+            }
+            style={overlayStyle}
+            text={overlayText.trim() || caption.trim()}
+          />
         ) : null}
 
-        {stickers.length ? (
-          <View style={styles.stickerStack} pointerEvents="none">
-            {stickers.map((sticker) => (
-              <View key={sticker.id} style={styles.canvasSticker}>
-                <AppText color="inverse" variant="caption" weight="semibold">
-                  {sticker.type === 'poll'
-                    ? `📊 ${sticker.label}`
-                    : sticker.label || sticker.value}
-                </AppText>
-              </View>
-            ))}
-          </View>
-        ) : null}
+        {stickers.map((sticker) => (
+          <StoryStickerLayer
+            canvasHeight={height}
+            canvasWidth={canvasWidth}
+            editable={step === 'edit' && panel === 'stickers'}
+            key={sticker.id}
+            label={
+              sticker.type === 'poll'
+                ? `📊 ${sticker.label}`
+                : sticker.label || sticker.value
+            }
+            onMove={
+              step === 'edit' && panel === 'stickers'
+                ? (next) =>
+                    setStickers((current) =>
+                      current.map((row) =>
+                        row.id === sticker.id ? { ...row, ...next } : row,
+                      ),
+                    )
+                : undefined
+            }
+            x={sticker.x}
+            y={sticker.y}
+          />
+        ))}
 
         <StoryDrawCanvas
           editable={panel === 'draw' && step === 'edit'}
@@ -821,6 +861,208 @@ export function DayBriefComposeSheet({
                       style={[styles.input, fieldStyle]}
                       value={overlayText}
                     />
+                    <AppText color="muted" variant="caption">
+                      Drag the text on the photo to place it. Use the controls
+                      below for font, size, colour, and background.
+                    </AppText>
+                    <View style={styles.chipWrap}>
+                      {STORY_OVERLAY_FONTS.map((font) => {
+                        const active = overlayStyle.fontFamily === font.key;
+                        return (
+                          <Pressable
+                            key={font.key}
+                            onPress={() =>
+                              setOverlayStyle((current) => ({
+                                ...current,
+                                fontFamily: font.key,
+                              }))
+                            }
+                            style={[
+                              styles.chip,
+                              {
+                                borderColor: active
+                                  ? theme.colors.primary
+                                  : theme.colors.border,
+                                backgroundColor: active
+                                  ? theme.colors.primaryMuted
+                                  : theme.colors.background,
+                              },
+                            ]}>
+                            <AppText
+                              color={active ? 'brand' : 'primary'}
+                              variant="caption"
+                              weight="semibold">
+                              {font.label}
+                            </AppText>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <View style={styles.chipWrap}>
+                      {STORY_OVERLAY_SIZES.map((size) => {
+                        const active = overlayStyle.fontSize === size.size;
+                        return (
+                          <Pressable
+                            key={size.key}
+                            onPress={() =>
+                              setOverlayStyle((current) => ({
+                                ...current,
+                                fontSize: size.size,
+                              }))
+                            }
+                            style={[
+                              styles.chip,
+                              {
+                                borderColor: active
+                                  ? theme.colors.primary
+                                  : theme.colors.border,
+                                backgroundColor: active
+                                  ? theme.colors.primaryMuted
+                                  : theme.colors.background,
+                              },
+                            ]}>
+                            <AppText
+                              color={active ? 'brand' : 'primary'}
+                              variant="caption"
+                              weight="semibold">
+                              {size.label}
+                            </AppText>
+                          </Pressable>
+                        );
+                      })}
+                      {(['left', 'center', 'right'] as const).map((align) => {
+                        const active = overlayStyle.textAlign === align;
+                        return (
+                          <Pressable
+                            key={align}
+                            onPress={() =>
+                              setOverlayStyle((current) => ({
+                                ...current,
+                                textAlign: align,
+                              }))
+                            }
+                            style={[
+                              styles.chip,
+                              {
+                                borderColor: active
+                                  ? theme.colors.primary
+                                  : theme.colors.border,
+                                backgroundColor: active
+                                  ? theme.colors.primaryMuted
+                                  : theme.colors.background,
+                              },
+                            ]}>
+                            <AppText
+                              color={active ? 'brand' : 'primary'}
+                              variant="caption"
+                              weight="semibold">
+                              {align}
+                            </AppText>
+                          </Pressable>
+                        );
+                      })}
+                    </View>
+                    <View style={styles.colorRow}>
+                      {STORY_OVERLAY_COLORS.map((color) => (
+                        <Pressable
+                          key={color}
+                          onPress={() =>
+                            setOverlayStyle((current) => ({ ...current, color }))
+                          }
+                          style={[
+                            styles.swatch,
+                            {
+                              backgroundColor: color,
+                              borderColor:
+                                overlayStyle.color === color
+                                  ? theme.colors.text
+                                  : 'transparent',
+                            },
+                          ]}
+                        />
+                      ))}
+                    </View>
+                    <View style={styles.chipWrap}>
+                      <Pressable
+                        onPress={() =>
+                          setOverlayStyle((current) => ({
+                            ...current,
+                            backgroundColor: current.backgroundColor
+                              ? ''
+                              : 'rgba(0,0,0,0.55)',
+                          }))
+                        }
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: overlayStyle.backgroundColor
+                              ? theme.colors.primary
+                              : theme.colors.border,
+                            backgroundColor: overlayStyle.backgroundColor
+                              ? theme.colors.primaryMuted
+                              : theme.colors.background,
+                          },
+                        ]}>
+                        <AppText
+                          color={overlayStyle.backgroundColor ? 'brand' : 'primary'}
+                          variant="caption"
+                          weight="semibold">
+                          Background
+                        </AppText>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          setOverlayStyle((current) => ({
+                            ...current,
+                            scale: current.scale >= 1.4 ? 1 : current.scale + 0.2,
+                          }))
+                        }
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: theme.colors.border,
+                            backgroundColor: theme.colors.background,
+                          },
+                        ]}>
+                        <AppText variant="caption" weight="semibold">
+                          Resize
+                        </AppText>
+                      </Pressable>
+                      <Pressable
+                        onPress={() =>
+                          setOverlayStyle((current) => ({
+                            ...current,
+                            rotation: current.rotation >= 15 ? 0 : current.rotation + 15,
+                          }))
+                        }
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: theme.colors.border,
+                            backgroundColor: theme.colors.background,
+                          },
+                        ]}>
+                        <AppText variant="caption" weight="semibold">
+                          Rotate
+                        </AppText>
+                      </Pressable>
+                      <Pressable
+                        onPress={() => {
+                          setOverlayText('');
+                          setOverlayStyle(DEFAULT_STORY_OVERLAY_STYLE);
+                        }}
+                        style={[
+                          styles.chip,
+                          {
+                            borderColor: theme.colors.border,
+                            backgroundColor: theme.colors.background,
+                          },
+                        ]}>
+                        <AppText variant="caption" weight="semibold">
+                          Delete text
+                        </AppText>
+                      </Pressable>
+                    </View>
                     <AppText variant="caption" weight="semibold">
                       Caption
                     </AppText>
@@ -1110,6 +1352,10 @@ export function DayBriefComposeSheet({
                     <AppText variant="caption" weight="semibold">
                       Who can see this
                     </AppText>
+                    <AppText color="muted" variant="caption">
+                      Followers is the default. Choose Everyone only if you want
+                      people who do not follow you to see this story.
+                    </AppText>
                     <View style={styles.chipWrap}>
                       {STORY_VISIBILITY_OPTIONS.map((option) => {
                         const active = option.key === visibility;
@@ -1196,7 +1442,10 @@ export function DayBriefComposeSheet({
                     borderColor: theme.colors.border,
                   },
                 ]}>
-                <Row label="Audience" value={visibilityMeta?.label || 'Everyone'} />
+                <Row
+                  label="Audience"
+                  value={`${visibilityMeta?.label || 'Followers'} · ${visibilityMeta?.hint || ''}`}
+                />
                 <Row label="Music" value={musicMeta.label} />
                 <Row
                   label="Stickers"

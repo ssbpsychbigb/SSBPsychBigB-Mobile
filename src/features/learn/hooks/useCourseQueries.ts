@@ -28,10 +28,35 @@ export const courseKeys = {
   lesson: (lessonId: string, session: string) =>
     [...courseKeys.all, 'lesson', lessonId, session] as const,
   reviews: (slug: string) => [...courseKeys.all, 'reviews', slug] as const,
+  announcements: (slug: string, session: string) =>
+    [...courseKeys.all, 'announcements', slug, session] as const,
   discussions: (slug: string) =>
     [...courseKeys.all, 'discussions', slug] as const,
   notes: (lessonId: string) => [...courseKeys.all, 'notes', lessonId] as const,
+  profile: (kind: 'institute' | 'educator', id: string, session: string) =>
+    [...courseKeys.all, 'profile', kind, id, session] as const,
 };
+
+export function useProfileCoursesQuery(
+  kind: 'institute' | 'educator',
+  id: string | undefined,
+  enabled: boolean,
+) {
+  const token = useAuthStore((s) => s.accessToken);
+  const session = token || 'guest';
+  return useQuery({
+    queryKey: courseKeys.profile(kind, id || '', session),
+    enabled: enabled && Boolean(id),
+    queryFn: () =>
+      courseApi.list({
+        ...(kind === 'institute' ? { instituteId: id } : { instructorId: id }),
+        sort: 'latest',
+        limit: 24,
+        token,
+      }),
+    staleTime: 20_000,
+  });
+}
 
 export function useCourseCatalogueQuery(filters: CourseListFilters) {
   const token = useAuthStore((s) => s.accessToken);
@@ -98,6 +123,9 @@ export function useEnrollCourseMutation(slug: string) {
       void client.invalidateQueries({ queryKey: courseKeys.mine(session) });
       void client.invalidateQueries({
         queryKey: courseKeys.detail(slug, session),
+      });
+      void client.invalidateQueries({
+        queryKey: courseKeys.announcements(slug, session),
       });
     },
   });

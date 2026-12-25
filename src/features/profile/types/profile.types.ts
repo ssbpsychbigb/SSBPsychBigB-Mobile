@@ -35,7 +35,25 @@ export type MentorPortfolio = {
   specialties: string[];
   preparationStage: string;
   preferredService: string;
+  sessionsCount?: number;
   sessionsNote?: string;
+};
+
+export type ProfileAffiliation = {
+  id: string;
+  username: string;
+  name: string;
+  profilePhotoPath?: string;
+  roleTitle: string;
+};
+
+export type InstituteFacultyMember = {
+  id: string;
+  username: string;
+  fullName: string;
+  profilePhotoPath?: string;
+  roleTitle: string;
+  courses: Array<{ id: string; title: string; slug: string }>;
 };
 
 export type TimelineEvent = {
@@ -74,6 +92,7 @@ export type MemberProfile = {
   role: string;
   bio?: string;
   city?: string;
+  state?: string;
   education?: string;
   languages?: string[];
   hobbies?: string;
@@ -111,4 +130,5 @@ export type MemberProfile = {
   badges?: ProfileBadge[];
   mentorAvailability?: MentorAvailability | null;
   mentorPortfolio?: MentorPortfolio | null;
+  affiliations?: ProfileAffiliation[];
 };

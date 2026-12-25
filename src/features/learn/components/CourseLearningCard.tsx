@@ -55,7 +55,12 @@ export function CourseLearningCard({
         <AppText numberOfLines={2} variant="label" weight="bold">
           {item.course.title}
         </AppText>
-        <AppText color="muted" numberOfLines={1} variant="caption">
+        {item.course.status === 'unpublished' ? (
+          <AppText color="brand" variant="caption" weight="semibold">
+            Off catalogue · your access stays
+          </AppText>
+        ) : null}
+        <AppText color="muted" numberOfLines={2} variant="caption">
           {resume ? `Continue · ${resume}` : instructorLabel(item.course)}
         </AppText>
         <View style={styles.progressRow}>

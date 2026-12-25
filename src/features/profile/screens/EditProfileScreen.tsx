@@ -9,7 +9,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Camera, ImagePlus, Trash2 } from 'lucide-react-native';
 
 import type { RootStackParamList } from '@/app/navigation/types';
-import { EXAM_GOAL_OPTIONS } from '@/features/auth/constants/exam-goals';
+import { SubjectPicker } from '@/features/auth/components/SubjectPicker';
+import {
+  isExamGoalValue,
+  type ExamGoalValue,
+} from '@/features/auth/constants/exam-goals';
 import { useAuthStore } from '@/features/auth/store/auth.store';
 import type { PickedAsset } from '@/features/auth/types/register-form';
 import { MediaPickError, captureFeedPhoto, pickFeedImage } from '@/features/feed/lib/pick-feed-image';
@@ -29,7 +33,7 @@ import { resolveFontFamily } from '@/shared/constants/fonts';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { useTheme } from '@/shared/theme';
-import { AppText, Button, SocialStackChrome } from '@/shared/ui';
+import { AppText, AvatarFace, Button, SocialStackChrome } from '@/shared/ui';
 import { showErrorToast, showToast } from '@/shared/ui/toast';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'EditProfile'>;
@@ -51,6 +55,14 @@ export function EditProfileScreen({ navigation }: Props) {
   const [languages, setLanguages] = useState('');
   const [hobbies, setHobbies] = useState('');
   const [examGoal, setExamGoal] = useState(user?.examGoal || '');
+  const [examGoals, setExamGoals] = useState<ExamGoalValue[]>(
+    (user?.examGoals || []).filter(isExamGoalValue),
+  );
+  const isEducator = user?.role === 'educator';
+  const hideDefencePrep =
+    isEducator ||
+    user?.role === 'institute' ||
+    user?.role === 'institute_admin';
   const [preferredService, setPreferredService] = useState(
     user?.preferredService || '',
   );
@@ -99,6 +111,9 @@ export function EditProfileScreen({ navigation }: Props) {
         setFullName(profile.fullName || user.fullName || '');
         setUsername(profile.username || user.username || '');
         setExamGoal(profile.examGoal || user.examGoal || '');
+        setExamGoals(
+          (profile.examGoals || user.examGoals || []).filter(isExamGoalValue),
+        );
         setPreferredService(profile.preferredService || user.preferredService || '');
         setPreparationStage(
           profile.preparationStage || user.preparationStage || '',
@@ -191,6 +206,10 @@ export function EditProfileScreen({ navigation }: Props) {
       );
       return;
     }
+    if (isEducator && examGoals.length === 0) {
+      showToast.error('Subjects', 'Select at least one subject you teach.');
+      return;
+    }
     setBusy(true);
     try {
       const languageList = languages
@@ -206,18 +225,31 @@ export function EditProfileScreen({ navigation }: Props) {
           education: education.trim(),
           languages: languageList,
           hobbies: hobbies.trim(),
-          examGoal: examGoal || undefined,
-          preferredService: preferredService || undefined,
-          preparationStage: preparationStage || undefined,
-          targetEntry: targetEntry.trim(),
-          ssbBoard: ssbBoard.trim(),
-          preferredBranch: preferredBranch.trim(),
-          medicalStatus: medicalStatus.trim(),
-          expectedJoining: expectedJoining.trim(),
-          attemptDate: attemptDate.trim() || null,
-          attempts: Number(attempts) || 0,
-          recommendations: Number(recommendations) || 0,
-          conferenceOuts: Number(conferenceOuts) || 0,
+          examGoal: isEducator
+            ? examGoals[0]
+            : hideDefencePrep
+              ? undefined
+              : examGoal || undefined,
+          examGoals: isEducator ? examGoals : undefined,
+          preferredService: hideDefencePrep
+            ? undefined
+            : preferredService || undefined,
+          preparationStage: hideDefencePrep
+            ? undefined
+            : preparationStage || undefined,
+          targetEntry: hideDefencePrep ? undefined : targetEntry.trim(),
+          ssbBoard: hideDefencePrep ? undefined : ssbBoard.trim(),
+          preferredBranch: hideDefencePrep ? undefined : preferredBranch.trim(),
+          medicalStatus: hideDefencePrep ? undefined : medicalStatus.trim(),
+          expectedJoining: hideDefencePrep ? undefined : expectedJoining.trim(),
+          attemptDate: hideDefencePrep ? undefined : attemptDate.trim() || null,
+          attempts: hideDefencePrep ? undefined : Number(attempts) || 0,
+          recommendations: hideDefencePrep
+            ? undefined
+            : Number(recommendations) || 0,
+          conferenceOuts: hideDefencePrep
+            ? undefined
+            : Number(conferenceOuts) || 0,
           privacy: {
             bio: privacyBio,
             about: privacyAbout,
@@ -241,6 +273,7 @@ export function EditProfileScreen({ navigation }: Props) {
         fullName: profile.fullName || nextName,
         username: profile.username || nextUsername,
         examGoal: profile.examGoal || examGoal || user.examGoal,
+        examGoals: profile.examGoals || (isEducator ? examGoals : user.examGoals),
         preferredService:
           profile.preferredService || preferredService || user.preferredService,
         preparationStage:
@@ -281,13 +314,11 @@ export function EditProfileScreen({ navigation }: Props) {
 
       <View style={styles.hero}>
         <View style={[styles.avatar, { backgroundColor: theme.colors.primary }]}>
-          {currentPhoto ? (
-            <Image source={{ uri: currentPhoto }} style={styles.avatarImage} />
-          ) : (
-            <AppText color="inverse" variant="subtitle" weight="bold">
-              {getUserInitials(fullName || user?.fullName)}
-            </AppText>
-          )}
+          <AvatarFace
+            label={getUserInitials(fullName || user?.fullName)}
+            size={ms(96)}
+            uri={currentPhoto}
+          />
         </View>
         <View style={styles.photoActions}>
           <Pressable onPress={() => void choosePhoto(true)} style={styles.photoBtn}>
@@ -339,9 +370,9 @@ export function EditProfileScreen({ navigation }: Props) {
           value={bio}
         />
         <Field
-          label="Education"
+          label={isEducator ? 'Qualifications' : 'Education'}
           onChangeText={setEducation}
-          placeholder="Graduation / stream"
+          placeholder={isEducator ? 'Degrees, certificates' : 'Graduation / stream'}
           value={education}
         />
         <Field
@@ -358,15 +389,33 @@ export function EditProfileScreen({ navigation }: Props) {
         />
       </Section>
 
+      {isEducator ? (
+        <Section title="Teaching">
+          <AppText color="muted" variant="caption">
+            Subjects you teach
+          </AppText>
+          <SubjectPicker
+            multi
+            onToggle={(value) =>
+              setExamGoals((prev) =>
+                prev.includes(value)
+                  ? prev.filter((item) => item !== value)
+                  : [...prev, value],
+              )
+            }
+            selected={examGoals}
+          />
+        </Section>
+      ) : null}
+
+      {!hideDefencePrep ? (
       <Section title="Defence prep">
-        <ChipSelect
-          label="Exam goal"
-          onChange={setExamGoal}
-          options={EXAM_GOAL_OPTIONS.map((opt) => ({
-            value: opt.value,
-            label: opt.label,
-          }))}
-          value={examGoal}
+        <AppText color="muted" variant="caption">
+          What you want to learn
+        </AppText>
+        <SubjectPicker
+          onToggle={(value) => setExamGoal(value)}
+          selected={examGoal ? [examGoal] : []}
         />
         <ChipSelect
           label="Preferred service"
@@ -431,6 +480,7 @@ export function EditProfileScreen({ navigation }: Props) {
           value={conferenceOuts}
         />
       </Section>
+      ) : null}
 
       <Section title="Privacy">
         <ChipSelect
@@ -694,9 +744,11 @@ const styles = StyleSheet.create({
   },
   chip: {
     borderWidth: 1,
-    borderRadius: ms(16),
+    borderRadius: ms(22),
+    minHeight: ms(44),
     paddingHorizontal: s(12),
-    paddingVertical: vs(7),
+    paddingVertical: vs(10),
+    justifyContent: 'center',
   },
   contact: {
     marginTop: vs(18),

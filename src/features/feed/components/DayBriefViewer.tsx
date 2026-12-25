@@ -29,9 +29,11 @@ import {
   parseDrawingSticker,
   StoryDrawCanvas,
 } from '@/features/feed/components/StoryDrawCanvas';
+import { StoryOverlayLayer } from '@/features/feed/components/StoryOverlayLayer';
 import {
   STORY_MUSIC_TRACKS,
   STORY_REACTIONS,
+  STORY_VISIBILITY_OPTIONS,
 } from '@/features/feed/lib/day-brief-constants';
 import type {
   DayBriefItem,
@@ -41,7 +43,7 @@ import type {
 import { getUserInitials } from '@/features/home/lib/user-initials';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarFace } from '@/shared/ui';
 
 export type DayBriefViewerProps = {
   trays: DayBriefTray[];
@@ -262,9 +264,12 @@ export function DayBriefViewer({
                     { backgroundColor: brief.backgroundColor || '#1351A1' },
                   ]}>
                   {brief.overlayText || (isTextStory && brief.caption) ? (
-                    <AppText color="inverse" style={styles.overlayHero} weight="bold">
-                      {brief.overlayText || brief.caption}
-                    </AppText>
+                    <StoryOverlayLayer
+                      canvasHeight={height}
+                      canvasWidth={width}
+                      style={brief.overlayStyle}
+                      text={brief.overlayText || brief.caption}
+                    />
                   ) : (
                     <AppText color="inverse" variant="title" weight="bold">
                       {getUserInitials(tray.name)}
@@ -274,11 +279,12 @@ export function DayBriefViewer({
               )}
 
               {!isTextStory && brief.overlayText ? (
-                <View pointerEvents="none" style={styles.overlayBanner}>
-                  <AppText color="inverse" style={styles.overlayBannerText} weight="bold">
-                    {brief.overlayText}
-                  </AppText>
-                </View>
+                <StoryOverlayLayer
+                  canvasHeight={height}
+                  canvasWidth={width}
+                  style={brief.overlayStyle}
+                  text={brief.overlayText}
+                />
               ) : null}
 
               {drawStrokes.length ? (
@@ -407,16 +413,11 @@ export function DayBriefViewer({
                   onPress={() => onAuthorPress?.(tray.username || '', tray.name)}
                   style={styles.author}>
                   <View style={styles.avatar}>
-                    {resolveUploadUrl(tray.avatarUrl) ? (
-                      <Image
-                        source={{ uri: resolveUploadUrl(tray.avatarUrl) || undefined }}
-                        style={styles.avatarImage}
-                      />
-                    ) : (
-                      <AppText color="inverse" style={styles.avatarInitials} weight="bold">
-                        {getUserInitials(tray.name)}
-                      </AppText>
-                    )}
+                    <AvatarFace
+                      label={getUserInitials(tray.name)}
+                      size={ms(36)}
+                      uri={resolveUploadUrl(tray.avatarUrl)}
+                    />
                   </View>
                   <View style={styles.authorCopy}>
                     <AppText color="inverse" numberOfLines={1} weight="bold">
@@ -424,6 +425,13 @@ export function DayBriefViewer({
                     </AppText>
                     <AppText color="inverse" style={styles.sub} variant="caption">
                       {brief.musicLabel || brief.music || 'Original audio'} · 24h
+                      {tray.isSelf && brief.visibility
+                        ? ` · ${
+                            STORY_VISIBILITY_OPTIONS.find(
+                              (option) => option.key === brief.visibility,
+                            )?.label || brief.visibility
+                          }`
+                        : ''}
                     </AppText>
                   </View>
                 </Pressable>
@@ -551,7 +559,7 @@ export function DayBriefViewer({
                         onPress={() => onSaveHighlight(brief)}
                         style={styles.actionChip}>
                         <AppText color="inverse" variant="caption" weight="semibold">
-                          Highlight
+                          Save to
                         </AppText>
                       </Pressable>
                     ) : null}
@@ -720,9 +728,6 @@ const styles = StyleSheet.create({
   avatarImage: {
     width: '100%',
     height: '100%',
-  },
-  avatarInitials: {
-    fontSize: fontSize(12),
   },
   authorCopy: {
     flex: 1,

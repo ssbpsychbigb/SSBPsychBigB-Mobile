@@ -55,6 +55,21 @@ export function useNewsTopStoriesQuery() {
   });
 }
 
+export function useNewsTagCatalogQuery(enabled: boolean) {
+  const token = useAuthStore((state) => state.accessToken);
+  return useQuery({
+    queryKey: ['news', 'tag-catalog', token] as const,
+    enabled,
+    queryFn: () =>
+      newsApi.list({
+        tab: 'latest',
+        limit: 40,
+        token,
+      }),
+    staleTime: 60_000,
+  });
+}
+
 export function useNewsTrendingQuery() {
   return useQuery({
     queryKey: newsKeys.trending,
@@ -84,6 +99,7 @@ export function useNewsBookmarkMutation() {
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['news'] });
+      void queryClient.invalidateQueries({ queryKey: ['saved-library'] });
     },
   });
 }

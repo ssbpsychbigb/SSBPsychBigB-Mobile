@@ -3,7 +3,7 @@
  */
 
 import { useState } from 'react';
-import { Image, StyleSheet, View } from 'react-native';
+import { Image, Pressable, StyleSheet, View } from 'react-native';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import Animated, { FadeInDown, FadeInUp } from 'react-native-reanimated';
 import {
@@ -30,6 +30,7 @@ import {
   type CollabHrMode,
 } from '@/features/educator/components/CollabHrRequestModal';
 import { MembershipHrActions } from '@/features/educator/components/MembershipHrActions';
+import { useRootNavigate } from '@/app/navigation/useRootNavigate';
 import { ApiError } from '@/shared/api/types';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { ms, s, vs } from '@/shared/lib/responsive';
@@ -48,6 +49,7 @@ function isRealLeaveRequestId(id?: string): id is string {
  */
 export function EducatorInstituteHomeScreen() {
   const theme = useTheme();
+  const goRoot = useRootNavigate();
   const queryClient = useQueryClient();
   const accessToken = useAuthStore((state) => state.accessToken);
   const user = useAuthStore((state) => state.user);
@@ -390,7 +392,9 @@ export function EducatorInstituteHomeScreen() {
           </View>
         ) : null}
 
-        <View
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => goRoot('StudioCourses')}
           style={[
             styles.infoPanel,
             {
@@ -401,14 +405,14 @@ export function EducatorInstituteHomeScreen() {
           <View style={styles.courseHead}>
             <BookOpen color={theme.colors.primary} size={ms(18)} />
             <AppText color="brand" variant="label">
-              Courses & classes
+              My courses
             </AppText>
           </View>
           <AppText color="secondary" variant="caption">
-            Institute courses for educators will appear here. For now, use My
-            Course from the center tab when content is assigned.
+            Open the studio to edit drafts, add lessons, and publish. Institute
+            courses stay on this workspace.
           </AppText>
-        </View>
+        </Pressable>
       </Screen>
 
       <CollabHrRequestModal

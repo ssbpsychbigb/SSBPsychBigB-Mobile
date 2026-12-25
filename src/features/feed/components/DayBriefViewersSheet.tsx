@@ -5,7 +5,6 @@
 import { useEffect } from 'react';
 import {
   FlatList,
-  Image,
   Modal,
   Pressable,
   StyleSheet,
@@ -21,7 +20,7 @@ import { getUserInitials } from '@/features/home/lib/user-initials';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText, Spinner } from '@/shared/ui';
+import { AppText, AvatarFace, Spinner } from '@/shared/ui';
 
 export type DayBriefViewersSheetProps = {
   visible: boolean;
@@ -111,13 +110,12 @@ export function DayBriefViewersSheet({
                       styles.avatar,
                       { backgroundColor: theme.colors.primaryMuted },
                     ]}>
-                    {photo ? (
-                      <Image source={{ uri: photo }} style={styles.avatarImage} />
-                    ) : (
-                      <AppText color="brand" variant="caption" weight="bold">
-                        {getUserInitials(item.name)}
-                      </AppText>
-                    )}
+                    <AvatarFace
+                      label={getUserInitials(item.name)}
+                      size={ms(40)}
+                      tone="brand"
+                      uri={photo}
+                    />
                   </View>
                   <View style={styles.copy}>
                     <AppText numberOfLines={1} weight="semibold">

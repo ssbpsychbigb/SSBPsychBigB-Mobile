@@ -2,19 +2,25 @@
  * Community hub — live discover, my clubs, create.
  */
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { Plus } from 'lucide-react-native';
 
 import { useRootNavigate } from '@/app/navigation/useRootNavigate';
 import { JoinToContinueSheet } from '@/features/auth/components/JoinToContinueSheet';
 import { useAuthStore } from '@/features/auth/store/auth.store';
+import { CommunityActivityStrip } from '@/features/community/components/CommunityActivityStrip';
 import { CommunityClubCard } from '@/features/community/components/CommunityClubCard';
 import {
   useCommunitiesQuery,
   useMyCommunitiesQuery,
 } from '@/features/community/hooks/useCommunityQueries';
 import { canCreateCommunity } from '@/features/community/lib/community-permissions';
+import { CommunityLiveChannels } from '@/features/voice/components/CommunityLiveChannels';
+import {
+  peekPendingVoiceRoom,
+  takePendingVoiceRoom,
+} from '@/features/voice/lib/pending-room';
 import { toCommunityCard } from '@/features/community/lib/to-community-card';
 import type { DiscoverFilter } from '@/features/community/types/community.types';
 import { resolveFontFamily } from '@/shared/constants/fonts';
@@ -42,6 +48,10 @@ export function CommunitiesScreen() {
   const accessToken = useAuthStore(state => state.accessToken);
   const user = useAuthStore(state => state.user);
   const [joinOpen, setJoinOpen] = useState(false);
+  const [joinCopy, setJoinCopy] = useState({
+    title: 'Join BIGB first',
+    message: 'Create an account to open a club or request to join one.',
+  });
   const [filter, setFilter] = useState<DiscoverFilter>('public');
   const [query, setQuery] = useState('');
   const [search, setSearch] = useState('');
@@ -58,6 +68,14 @@ export function CommunitiesScreen() {
   const mine = useMemo(() => {
     return (mineQuery.data?.items ?? []).map(toCommunityCard);
   }, [mineQuery.data]);
+  const joinedClubs = useMemo(
+    () =>
+      (mineQuery.data?.items ?? []).map((club) => ({
+        slug: club.slug,
+        name: club.name,
+      })),
+    [mineQuery.data],
+  );
 
   const openClub = (slug: string) => {
     goRoot('ClubHome', { slug });
@@ -65,11 +83,27 @@ export function CommunitiesScreen() {
 
   const onCreate = () => {
     if (!accessToken) {
+      setJoinCopy({
+        title: 'Join BIGB first',
+        message: 'Create an account to open a club or request to join one.',
+      });
       setJoinOpen(true);
       return;
     }
     goRoot('CreateCommunity');
   };
+
+  useEffect(() => {
+    if (!accessToken) {
+      return;
+    }
+    const pending = peekPendingVoiceRoom();
+    if (!pending) {
+      return;
+    }
+    takePendingVoiceRoom();
+    goRoot('VoiceRoom', { roomId: pending });
+  }, [accessToken, goRoot]);
 
   const loading = discoverQuery.isLoading && !discoverQuery.data;
   const showCreate = canCreate || !accessToken;
@@ -183,6 +217,17 @@ export function CommunitiesScreen() {
           />
         </View>
 
+        <CommunityLiveChannels
+          onNeedLogin={() => {
+            setJoinCopy({
+              title: 'Sign in to join',
+              message:
+                'Live rooms ask you to sign in first. After login you return to that room.',
+            });
+            setJoinOpen(true);
+          }}
+        />
+
         <View style={styles.filters}>
           {FILTERS.map(item => {
             const active = filter === item.id;
@@ -213,6 +258,8 @@ export function CommunitiesScreen() {
             );
           })}
         </View>
+
+        <CommunityActivityStrip clubs={joinedClubs} />
 
         {mine.length ? (
           <View style={styles.section}>
@@ -285,9 +332,9 @@ export function CommunitiesScreen() {
         </View>
       </SocialStackChrome>
       <JoinToContinueSheet
-        message="Create an account to open a club or request to join one."
+        message={joinCopy.message}
         onClose={() => setJoinOpen(false)}
-        title="Join BIGB first"
+        title={joinCopy.title}
         visible={joinOpen}
       />
     </>
@@ -299,8 +346,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(4),
-    height: ms(36),
+    minHeight: ms(36),
     paddingHorizontal: s(12),
+    paddingVertical: vs(6),
     borderRadius: ms(18),
   },
   hero: {
@@ -327,13 +375,14 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: ms(16),
     paddingHorizontal: s(14),
-    height: ms(46),
+    minHeight: ms(46),
     justifyContent: 'center',
     marginBottom: vs(12),
+    paddingVertical: ms(8),
   },
   searchInput: {
     fontSize: 15,
-    padding: 0,
+    paddingVertical: 0,
   },
   filters: {
     flexDirection: 'row',
@@ -341,8 +390,9 @@ const styles = StyleSheet.create({
     marginBottom: vs(16),
   },
   chip: {
-    height: ms(32),
+    minHeight: ms(32),
     paddingHorizontal: s(14),
+    paddingVertical: vs(6),
     borderRadius: ms(16),
     borderWidth: 1,
     alignItems: 'center',

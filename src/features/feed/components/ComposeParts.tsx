@@ -20,7 +20,7 @@ import { getUserInitials } from '@/features/home/lib/user-initials';
 import { resolveUploadUrl } from '@/shared/lib/resolve-upload-url';
 import { fontSize, lineHeight, ms, s, vs } from '@/shared/lib/responsive';
 import { useTheme } from '@/shared/theme';
-import { AppText } from '@/shared/ui';
+import { AppText, AvatarFace } from '@/shared/ui';
 
 type ComposeHeaderProps = {
   title: string;
@@ -125,14 +125,14 @@ export function SelfAvatar({ size }: { size: number }) {
   const photo = resolveUploadUrl(user?.profilePhotoPath || user?.officerPhotoPath);
   const box = { width: size, height: size, borderRadius: size / 2 };
 
-  if (photo) {
-    return <Image source={{ uri: photo }} style={[box, { backgroundColor: theme.colors.surface }]} />;
-  }
   return (
-    <View style={[box, styles.initials, { backgroundColor: theme.colors.primary }]}>
-      <AppText color="inverse" style={{ fontSize: size * 0.36 }} weight="bold">
-        {getUserInitials(user?.fullName)}
-      </AppText>
+    <View
+      style={[
+        box,
+        styles.initials,
+        { backgroundColor: photo ? theme.colors.surface : theme.colors.primary },
+      ]}>
+      <AvatarFace label={getUserInitials(user?.fullName)} size={size} uri={photo} />
     </View>
   );
 }
@@ -142,6 +142,7 @@ type MediaPreviewProps = {
   kind?: 'image' | 'video';
   caption?: string;
   onRemove?: () => void;
+  onPress?: () => void;
   height?: number;
   paused?: boolean;
 };
@@ -151,13 +152,18 @@ export function MediaPreview({
   kind = 'image',
   caption,
   onRemove,
+  onPress,
   height,
   paused = false,
 }: MediaPreviewProps) {
   const theme = useTheme();
 
   return (
-    <View
+    <Pressable
+      accessibilityLabel={kind === 'video' ? 'Preview video full screen' : 'View photo full size'}
+      accessibilityRole="button"
+      disabled={!onPress}
+      onPress={onPress}
       style={[
         styles.preview,
         { height: height ?? vs(190), backgroundColor: theme.mode === 'dark' ? '#0B1220' : '#0F172A' },
@@ -196,7 +202,7 @@ export function MediaPreview({
           <X color="#FFFFFF" size={ms(16)} strokeWidth={2.6} />
         </Pressable>
       ) : null}
-    </View>
+    </Pressable>
   );
 }
 
@@ -206,13 +212,14 @@ type MediaStripProps = {
   items: StripItem[];
   onRemove?: (key: string) => void;
   onAdd?: () => void;
+  onPressItem?: (index: number) => void;
   singleHeight?: number;
 };
 
 /**
  * One item → large preview. Several → swipeable tiles with order numbers.
  */
-export function MediaStrip({ items, onRemove, onAdd, singleHeight }: MediaStripProps) {
+export function MediaStrip({ items, onRemove, onAdd, onPressItem, singleHeight }: MediaStripProps) {
   const theme = useTheme();
 
   const only = items[0];
@@ -221,6 +228,7 @@ export function MediaStrip({ items, onRemove, onAdd, singleHeight }: MediaStripP
       <MediaPreview
         height={singleHeight}
         kind={only.kind}
+        onPress={onPressItem ? () => onPressItem(0) : undefined}
         onRemove={onRemove ? () => onRemove(only.key) : undefined}
         uri={only.uri}
       />
@@ -239,6 +247,7 @@ export function MediaStrip({ items, onRemove, onAdd, singleHeight }: MediaStripP
             caption={`${index + 1}/${items.length}`}
             height={STRIP_TILE_HEIGHT}
             kind={item.kind}
+            onPress={onPressItem ? () => onPressItem(index) : undefined}
             onRemove={onRemove ? () => onRemove(item.key) : undefined}
             paused
             uri={item.uri}
@@ -370,14 +379,14 @@ const styles = StyleSheet.create({
   },
   action: {
     minWidth: ms(76),
-    height: ms(36),
+    minHeight: ms(36),
     borderRadius: ms(18),
     paddingHorizontal: s(16),
     alignItems: 'center',
     justifyContent: 'center',
   },
   actionLabel: {
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
   author: {
     flexDirection: 'row',
@@ -392,6 +401,7 @@ const styles = StyleSheet.create({
   initials: {
     alignItems: 'center',
     justifyContent: 'center',
+    overflow: 'hidden',
   },
   preview: {
     borderRadius: ms(18),
@@ -439,11 +449,12 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: s(6),
-    height: ms(38),
+    minHeight: ms(38),
     paddingHorizontal: s(14),
+    paddingVertical: ms(6),
     borderRadius: ms(19),
   },
   toolLabel: {
-    includeFontPadding: false,
+    includeFontPadding: true,
   },
 });

@@ -36,7 +36,14 @@ export type AppTabRoute = {
 export type AppTabParamList = {
   homepage: undefined;
   reels: undefined;
-  mentor: { initialPrompt?: string } | undefined;
+  mentor:
+    | {
+        initialPrompt?: string;
+        courseId?: string;
+        courseTitle?: string;
+        nonce?: number;
+      }
+    | undefined;
   communities: undefined;
   profile: undefined;
 };
@@ -53,11 +60,13 @@ export type RootStackParamList = {
   Onboarding: undefined;
   App: NavigatorScreenParams<AppTabParamList> | undefined;
   Workspace: undefined;
+  YourProfiles: undefined;
   /** Learn hub (moved off the center FAB so Mentor can own it). */
   Learn: { hub?: 'explore' | 'mine' | 'tests' } | undefined;
   News: undefined;
   NewsArticle: { slug: string };
-  Bookmarks: undefined;
+  Bookmarks: { tab?: 'all' | 'posts' | 'clips' | 'news' | 'courses' } | undefined;
+  Drafts: undefined;
   Trash: undefined;
   HashtagFeed: { tag: string };
   Network: undefined;
@@ -68,6 +77,8 @@ export type RootStackParamList = {
     username?: string;
     /** Prefill composer (story reply / share). */
     initialDraft?: string;
+    /** Attach this story id on the next send. */
+    briefId?: string;
   };
   MemberProfile: { username: string; name?: string };
   EditProfile: undefined;
@@ -96,4 +107,16 @@ export type RootStackParamList = {
   LearningPathDetail: { pathSlug: string };
   MyCertificates: undefined;
   CertificateVerify: { code: string };
+  VoiceRoom: { roomId: string };
+  InstituteTeam: undefined;
+  InstituteCourses: undefined;
+  InstituteStudents: undefined;
+  InstituteRevenue: undefined;
+  InstituteSettings: undefined;
+  StudioCourses: undefined;
+  StudioCourseCreate: undefined;
+  StudioCourseEdit: { courseId: string };
+  StudioCourseComms: { courseId: string };
+  StudioCourseLearners: { courseId: string };
+  EducatorCollaborations: undefined;
 };

@@ -24,6 +24,7 @@ Creators (officer, freelancer educator, institute, permitted educator) run the c
 | Visibility, rules, invite link | Yes (rights) |
 | Archive / delete (dual-key) | Yes |
 | Super Admin institute quota / create queue | **No** — admin web only |
+| Live voice rooms, club activity, member online mark, club analytics, best Q&A answer | Planned in [`WEB-PARITY.md`](./WEB-PARITY.md) slices 4, 14, and 18 |
 
 Join is **never** automatic. Public clubs are readable; likes and posts need an approved membership.
 
